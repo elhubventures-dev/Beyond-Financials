@@ -44,6 +44,7 @@ import { Badge } from '../../ui/Badge';
 import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
 import { AlertBanner } from '../../ui/AlertBanner';
+import { TransactionAuthModal, TransactionAuthProof } from '../TransactionAuthModal';
 import {
   PayoutStep,
   PayoutSubmissionOutcome,
@@ -112,11 +113,13 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
   const [narration, setNarration] = useState('');
   const [amountTouched, setAmountTouched] = useState(false);
 
-  // Step 3: Review, masking toggle & explicit Treasury acknowledgement
+  // Step 3: Review, masking toggle, final auth modal & explicit Treasury acknowledgement
   const [revealFullNuban, setRevealFullNuban] = useState(false);
   const [treasuryAcknowledged, setTreasuryAcknowledged] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => buildPayoutIdempotencyKey());
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalError, setAuthModalError] = useState<string | null>(null);
 
   // Step 4: Submission outcome
   const [submissionResult, setSubmissionResult] = useState<PayoutSubmissionRecord | null>(null);
@@ -209,7 +212,21 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
     setStep('review');
   };
 
-  const handleSubmitPayout = async () => {
+  const handleRequestPayoutAuth = () => {
+    if (
+      !destinationValidation.isValid ||
+      !destinationValidation.selectedBank ||
+      !amountValidation.isValid ||
+      !treasuryAcknowledged ||
+      isSubmitting
+    ) {
+      return;
+    }
+    setAuthModalError(null);
+    setAuthModalOpen(true);
+  };
+
+  const handleSubmitPayout = async (proof: TransactionAuthProof) => {
     if (
       !destinationValidation.isValid ||
       !destinationValidation.selectedBank ||
@@ -221,6 +238,7 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
     }
 
     setIsSubmitting(true);
+    setAuthModalError(null);
     const destSummary = `${destinationValidation.cleanAccountName} · ${destinationValidation.selectedBank.name} (${destinationValidation.cleanAccountNumber})`;
 
     try {
@@ -237,10 +255,33 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
           destinationAccountName: destinationValidation.cleanAccountName,
           amountNgn: amountInput.replace(/,/g, '').trim(),
           narration: narration.trim() || undefined,
+          ...(proof.authorizationToken ? { authorizationToken: proof.authorizationToken } : {}),
+          ...(proof.passcode ? { passcode: proof.passcode } : {}),
         }),
       });
 
       const payload = await res.json().catch(() => null);
+      const errorCode = payload?.error?.code || '';
+      const isAuthRetryableError =
+        !res.ok &&
+        (res.status === 401 ||
+          res.status === 423 ||
+          errorCode === 'INVALID_PASSCODE' ||
+          errorCode === 'INVALID_PASSCODE_FORMAT' ||
+          errorCode === 'INVALID_AUTHORIZATION_TOKEN' ||
+          errorCode === 'TRANSACTION_AUTH_REQUIRED' ||
+          errorCode === 'PASSCODE_NOT_CONFIGURED' ||
+          errorCode === 'ACCOUNT_LOCKED');
+
+      if (isAuthRetryableError) {
+        setAuthModalError(
+          payload?.message || 'Transaction authorization failed. Please verify and try again.'
+        );
+        return;
+      }
+
+      setAuthModalOpen(false);
+
       const createdPayout: PayoutRequest | null = payload?.data?.payout || null;
 
       const outcome = normalizePayoutSubmissionOutcome({
@@ -279,6 +320,7 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
       });
       setStep('result');
     } catch {
+      setAuthModalOpen(false);
       // Network interruption / timeout — NEVER convert into QUEUED or SETTLED, and do NOT auto-retry
       setSubmissionResult({
         outcome: 'UNCERTAIN',
@@ -913,16 +955,37 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
                   size="lg"
                   isLoading={isSubmitting}
                   disabled={!treasuryAcknowledged || isSubmitting}
-                  onClick={handleSubmitPayout}
+                  onClick={handleRequestPayoutAuth}
                   leftIcon={<Send className="w-4 h-4" />}
                   className="w-full sm:w-auto"
                 >
                   {isSubmitting
                     ? 'Submitting Request...'
-                    : 'Submit for Treasury Review'}
+                    : 'Authorize & Submit Payout'}
                 </Button>
               </div>
             </Card>
+          )}
+
+          {/* Final Step Biometric / 6-Digit Passcode Authorization Modal */}
+          {selectedBank && amountValidation.totalDebitKobo !== null && (
+            <TransactionAuthModal
+              isOpen={authModalOpen}
+              onClose={() => {
+                if (!isSubmitting) {
+                  setAuthModalOpen(false);
+                  setAuthModalError(null);
+                }
+              }}
+              title="Authorize Bank Payout"
+              recipientName={destinationValidation.cleanAccountName}
+              recipientDetail={`${selectedBank.name} · ${destinationValidation.cleanAccountNumber}`}
+              amountFormatted={formatKoboToNgn(amountValidation.totalDebitKobo)}
+              isSubmitting={isSubmitting}
+              serverError={authModalError}
+              onClearServerError={() => setAuthModalError(null)}
+              onAuthorized={handleSubmitPayout}
+            />
           )}
 
           {/* STEP 4: AUTHORITATIVE SUBMISSION RESULT */}

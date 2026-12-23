@@ -32,7 +32,9 @@ import {
   sessionEndpointRateLimiter,
   reauthRateLimiter,
   staffInviteAcceptRateLimiter,
+  passcodeVerifyRateLimiter,
 } from '../middleware/authRateLimit';
+import { webauthnStore } from '../services/webauthnStore';
 import { allowsDevTokenDisclosure } from '../email/config';
 import { AppError } from '../middleware/errorHandler';
 import { AuthTransport, UserSession, UserStatus } from '../types/auth';
@@ -100,7 +102,19 @@ const LOCALE_REGEX = /^[a-zA-Z]{2}(?:-[a-zA-Z]{2})?$/;
 // ==========================================
 authRouter.post('/register', registerRateLimiter, async (req: Request, res: Response, next) => {
   try {
-    const { firstName, lastName, email, phone, password, confirmPassword, termsAccepted, country, countryCode } = req.body;
+    const {
+      firstName,
+      lastName,
+      email,
+      phone,
+      password,
+      confirmPassword,
+      passcode,
+      confirmPasscode,
+      termsAccepted,
+      country,
+      countryCode,
+    } = req.body;
 
     if (!firstName || typeof firstName !== 'string' || firstName.trim().length < 2 || firstName.trim().length > 80) {
       throw new AppError('First name is required (2 to 80 characters).', 400, 'INVALID_FIRST_NAME');
@@ -124,6 +138,17 @@ authRouter.post('/register', registerRateLimiter, async (req: Request, res: Resp
 
     if (password !== confirmPassword) {
       throw new AppError('Passwords do not match.', 400, 'PASSWORDS_MISMATCH');
+    }
+
+    let normalizedPasscode: string | undefined;
+    if (passcode !== undefined && passcode !== null && passcode !== '') {
+      if (typeof passcode !== 'string' || !CryptoService.isValidPasscode(passcode.trim())) {
+        throw new AppError('Security passcode must be exactly 6 numeric digits.', 400, 'INVALID_PASSCODE');
+      }
+      if (typeof confirmPasscode !== 'string' || confirmPasscode.trim() !== passcode.trim()) {
+        throw new AppError('Passcodes do not match.', 400, 'PASSCODE_MISMATCH');
+      }
+      normalizedPasscode = passcode.trim();
     }
 
     if (!termsAccepted) {
@@ -151,6 +176,7 @@ authRouter.post('/register', registerRateLimiter, async (req: Request, res: Resp
         email,
         phone,
         password,
+        passcode: normalizedPasscode,
         country: country ? country.trim().toUpperCase() : 'NG',
         countryCode: countryCode ? countryCode.trim() : '+234',
         termsAccepted: Boolean(termsAccepted),
@@ -188,7 +214,7 @@ authRouter.post('/register', registerRateLimiter, async (req: Request, res: Resp
         success: true,
         message: 'Account successfully created. Welcome to Beyond Financials.',
         data: {
-          user: result.user,
+          user: { ...result.user, hasBiometrics: false },
           ...issuedPayload,
           emailVerification,
           ...(allowsDevTokenDisclosure() && verification
@@ -284,7 +310,8 @@ authRouter.post('/login', loginRateLimiter, async (req: Request, res: Response, 
       authTransport,
       revokePreviousRawToken: previousCookieToken,
     });
-    const publicProfile = userStore.toPublicProfile(user);
+    const hasBiometrics = await webauthnStore.hasUserCredentials(user.id);
+    const publicProfile = userStore.toPublicProfile(user, hasBiometrics);
     const issuedPayload = buildIssuedSessionPayload(req, res, session, rawToken, isBrowser);
 
     res.json({
@@ -293,6 +320,123 @@ authRouter.post('/login', loginRateLimiter, async (req: Request, res: Response, 
       data: {
         user: publicProfile,
         ...issuedPayload,
+      },
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ==========================================
+// 2b. LOGIN WITH 6-DIGIT PASSCODE
+// ==========================================
+authRouter.post('/login-passcode', loginRateLimiter, async (req: Request, res: Response, next) => {
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+
+    if (!email || !CryptoService.isValidEmail(email)) {
+      throw new AppError('A valid email address is required.', 400, 'INVALID_EMAIL');
+    }
+
+    if (!CryptoService.isValidPasscode(passcode)) {
+      throw new AppError('A 6-digit numeric passcode is required.', 400, 'INVALID_PASSCODE');
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+    const normalizedEmail = CryptoService.normalizeEmail(email);
+
+    const user = await userStore.findByEmail(normalizedEmail);
+
+    // Timing-safe response: run dummy scrypt check when user does not exist or has no passcode
+    const dummyHash =
+      'scrypt:00000000000000000000000000000000:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
+    if (!user || !user.passcodeHash) {
+      CryptoService.verifyPassword(passcode, dummyHash);
+      await userStore.recordSecurityEvent(
+        'PASSCODE_LOGIN_FAILURE',
+        null,
+        user?.id ?? null,
+        clientIp,
+        userAgent,
+        { reason: !user ? 'Account not found (enumerated safely)' : 'Passcode not configured' }
+      );
+      throw new AppError('Invalid email or 6-digit passcode.', 401, 'INVALID_CREDENTIALS');
+    }
+
+    if (user.status === UserStatus.SUSPENDED) {
+      throw new AppError(
+        'Your account has been suspended. Please contact Beyond Financials compliance support.',
+        403,
+        'ACCOUNT_SUSPENDED'
+      );
+    }
+
+    if (user.status === UserStatus.DEACTIVATED) {
+      throw new AppError('This account has been deactivated.', 403, 'ACCOUNT_DEACTIVATED');
+    }
+
+    if (user.status === UserStatus.PENDING_VERIFICATION) {
+      throw new AppError(
+        'Please verify your account before signing in.',
+        403,
+        'ACCOUNT_PENDING_VERIFICATION'
+      );
+    }
+
+    const lockStatus = await userStore.isAccountLocked(user);
+    if (lockStatus.isLocked) {
+      throw new AppError(
+        `Account temporarily locked due to multiple failed login attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+        423,
+        'ACCOUNT_LOCKED'
+      );
+    }
+
+    const isPasscodeValid = CryptoService.verifyPassword(passcode, user.passcodeHash);
+    if (!isPasscodeValid) {
+      await userStore.recordFailedLogin(user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        'PASSCODE_LOGIN_FAILURE',
+        user.id,
+        user.id,
+        clientIp,
+        userAgent,
+        { reason: 'Incorrect 6-digit passcode' }
+      );
+      throw new AppError('Invalid email or 6-digit passcode.', 401, 'INVALID_CREDENTIALS');
+    }
+
+    await userStore.recordSuccessfulLogin(user, clientIp, userAgent);
+    await userStore.recordSecurityEvent(
+      'PASSCODE_LOGIN_SUCCESS',
+      user.id,
+      user.id,
+      clientIp,
+      userAgent
+    );
+
+    const isBrowser = isBrowserAuthRequest(req);
+    const authTransport: AuthTransport = isBrowser ? 'cookie' : 'bearer';
+    const previousCookieToken = extractSessionCookie(req);
+
+    const { session, rawToken } = await userStore.createSession(user.id, clientIp, userAgent, {
+      authTransport,
+      revokePreviousRawToken: previousCookieToken,
+    });
+    const hasBiometrics = await webauthnStore.hasUserCredentials(user.id);
+    const publicProfile = userStore.toPublicProfile(user, hasBiometrics);
+    const issuedPayload = buildIssuedSessionPayload(req, res, session, rawToken, isBrowser);
+
+    res.json({
+      success: true,
+      message: 'Passcode sign-in successful.',
+      data: {
+        user: publicProfile,
+        ...issuedPayload,
+        authenticationMethod: 'passcode',
       },
       timestamp: new Date().toISOString(),
     });
@@ -330,27 +474,33 @@ authRouter.post('/logout', sessionEndpointRateLimiter, requireAuth, async (req: 
 // ==========================================
 // 4. SESSION VALIDATION & CSRF TOKEN RETRIEVAL
 // ==========================================
-authRouter.get('/session', sessionEndpointRateLimiter, requireAuth, (req: Request, res: Response) => {
-  setNoStore(res);
-  res.json({
-    success: true,
-    data: {
-      user: req.userProfile,
-      session: {
-        sessionId: req.session?.id,
-        expiresAt: req.session?.expiresAt,
-        absoluteExpiresAt: req.session?.absoluteExpiresAt,
-        createdAt: req.session?.createdAt,
-        lastActiveAt: req.session?.lastActiveAt,
-        lastReauthAt: req.session?.lastReauthAt ?? null,
-        authTransport: req.session?.authTransport,
+authRouter.get('/session', sessionEndpointRateLimiter, requireAuth, async (req: Request, res: Response, next) => {
+  try {
+    setNoStore(res);
+    const hasBiometrics = req.user ? await webauthnStore.hasUserCredentials(req.user.id) : false;
+    const enrichedUser = req.user ? userStore.toPublicProfile(req.user, hasBiometrics) : req.userProfile;
+    res.json({
+      success: true,
+      data: {
+        user: enrichedUser,
+        session: {
+          sessionId: req.session?.id,
+          expiresAt: req.session?.expiresAt,
+          absoluteExpiresAt: req.session?.absoluteExpiresAt,
+          createdAt: req.session?.createdAt,
+          lastActiveAt: req.session?.lastActiveAt,
+          lastReauthAt: req.session?.lastReauthAt ?? null,
+          authTransport: req.session?.authTransport,
+        },
+        ...(req.authTransport === 'cookie' && req.session?.csrfToken
+          ? { csrfToken: req.session.csrfToken }
+          : {}),
       },
-      ...(req.authTransport === 'cookie' && req.session?.csrfToken
-        ? { csrfToken: req.session.csrfToken }
-        : {}),
-    },
-    timestamp: new Date().toISOString(),
-  });
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // ==========================================
@@ -424,14 +574,206 @@ authRouter.get('/csrf', sessionEndpointRateLimiter, requireAuth, (req: Request, 
 });
 
 // ==========================================
+// 4c. 6-DIGIT PASSCODE SET / CHANGE & SESSION UNLOCK
+// ==========================================
+authRouter.post(
+  '/passcode',
+  requireAuth,
+  passwordChangeRateLimiter,
+  async (req: Request, res: Response, next) => {
+    try {
+      setNoStore(res);
+      if (!req.user) {
+        throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
+      }
+
+      const currentPassword =
+        typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+      const currentPasscode =
+        typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode.trim() : '';
+      const newPasscode =
+        typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
+      const confirmPasscode =
+        typeof req.body?.confirmPasscode === 'string' ? req.body.confirmPasscode.trim() : '';
+
+      if (!CryptoService.isValidPasscode(newPasscode)) {
+        throw new AppError('New passcode must be exactly 6 numeric digits.', 400, 'INVALID_PASSCODE');
+      }
+
+      if (newPasscode !== confirmPasscode) {
+        throw new AppError('New passcodes do not match.', 400, 'PASSCODE_MISMATCH');
+      }
+
+      const lockStatus = await userStore.isAccountLocked(req.user);
+      if (lockStatus.isLocked) {
+        throw new AppError(
+          `Account temporarily locked due to multiple failed verification attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+          423,
+          'ACCOUNT_LOCKED'
+        );
+      }
+
+      const clientIp = req.ip || req.socket?.remoteAddress;
+      const userAgent =
+        typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
+
+      const hadExisting = Boolean(req.user.passcodeHash);
+      let verified = false;
+
+      if (currentPassword) {
+        verified = CryptoService.verifyPassword(currentPassword, req.user.passwordHash);
+        if (!verified) {
+          await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+          throw new AppError('Current password is incorrect.', 401, 'INVALID_CREDENTIALS');
+        }
+      } else if (currentPasscode && req.user.passcodeHash) {
+        if (!CryptoService.isValidPasscode(currentPasscode)) {
+          throw new AppError('Current passcode must be 6 numeric digits.', 400, 'INVALID_PASSCODE');
+        }
+        verified = CryptoService.verifyPassword(currentPasscode, req.user.passcodeHash);
+        if (!verified) {
+          await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+          throw new AppError('Current 6-digit passcode is incorrect.', 401, 'INVALID_PASSCODE');
+        }
+      } else {
+        throw new AppError(
+          hadExisting
+            ? 'Please enter your current password or current 6-digit passcode to confirm this change.'
+            : 'Please enter your current account password to set a 6-digit passcode.',
+          400,
+          'VERIFICATION_REQUIRED'
+        );
+      }
+
+      await userStore.setPasscode(req.user.id, newPasscode, hadExisting, clientIp, userAgent);
+      const updatedUser = await userStore.findById(req.user.id);
+      const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
+
+      res.json({
+        success: true,
+        message: hadExisting
+          ? 'Your 6-digit security passcode has been updated.'
+          : 'Your 6-digit security passcode has been set.',
+        data: {
+          user: updatedUser ? userStore.toPublicProfile(updatedUser, hasBiometrics) : undefined,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+authRouter.post(
+  '/passcode/verify',
+  requireAuth,
+  passcodeVerifyRateLimiter,
+  async (req: Request, res: Response, next) => {
+    try {
+      setNoStore(res);
+      if (!req.user || !req.session) {
+        throw new AppError('Unauthorized.', 401, 'UNAUTHORIZED');
+      }
+
+      const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+      if (!CryptoService.isValidPasscode(passcode)) {
+        throw new AppError('Please enter your 6-digit numeric passcode.', 400, 'INVALID_PASSCODE');
+      }
+
+      if (!req.user.passcodeHash) {
+        throw new AppError(
+          'No 6-digit passcode is configured on this account yet.',
+          400,
+          'PASSCODE_NOT_CONFIGURED'
+        );
+      }
+
+      const clientIp = req.ip || req.socket?.remoteAddress;
+      const userAgent =
+        typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
+
+      const lockStatus = await userStore.isAccountLocked(req.user);
+      if (lockStatus.isLocked) {
+        await userStore.revokeSession(req.session.id, req.user.id, clientIp, userAgent);
+        if (req.authTransport === 'cookie' || extractSessionCookie(req)) {
+          clearSessionCookie(req, res);
+        }
+        throw new AppError(
+          `Account temporarily locked due to multiple failed attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+          423,
+          'ACCOUNT_LOCKED'
+        );
+      }
+
+      const isValid = CryptoService.verifyPassword(passcode, req.user.passcodeHash);
+      if (!isValid) {
+        await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+        await userStore.recordSecurityEvent(
+          'PASSCODE_UNLOCK_FAILURE',
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          { sessionId: req.session.id }
+        );
+        const refreshedUser = await userStore.findById(req.user.id);
+        const postFailLock = refreshedUser ? await userStore.isAccountLocked(refreshedUser) : { isLocked: false };
+        if (postFailLock.isLocked) {
+          await userStore.revokeSession(req.session.id, req.user.id, clientIp, userAgent);
+          if (req.authTransport === 'cookie' || extractSessionCookie(req)) {
+            clearSessionCookie(req, res);
+          }
+          throw new AppError(
+            `Too many incorrect passcode attempts. Your session has been signed out for security. Please try again in ${postFailLock.remainingMinutes || 15} minutes.`,
+            423,
+            'ACCOUNT_LOCKED'
+          );
+        }
+        throw new AppError('Incorrect 6-digit passcode. Please try again.', 401, 'INVALID_PASSCODE');
+      }
+
+      await userStore.recordSuccessfulLogin(req.user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        'PASSCODE_UNLOCK_SUCCESS',
+        req.user.id,
+        req.user.id,
+        clientIp,
+        userAgent,
+        { sessionId: req.session.id }
+      );
+      await userStore.recordSessionReauth(req.session.id, req.user.id, clientIp, userAgent);
+
+      res.json({
+        success: true,
+        message: 'Session unlocked.',
+        data: {
+          unlockedAt: new Date().toISOString(),
+          method: 'passcode',
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ==========================================
 // 5. PROFILE GET & VALIDATED UPDATE
 // ==========================================
-authRouter.get('/profile', requireAuth, (req: Request, res: Response) => {
-  res.json({
-    success: true,
-    data: req.userProfile,
-    timestamp: new Date().toISOString(),
-  });
+authRouter.get('/profile', requireAuth, async (req: Request, res: Response, next) => {
+  try {
+    setNoStore(res);
+    const hasBiometrics = req.user ? await webauthnStore.hasUserCredentials(req.user.id) : false;
+    res.json({
+      success: true,
+      data: req.user ? userStore.toPublicProfile(req.user, hasBiometrics) : req.userProfile,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 authRouter.patch('/profile', requireAuth, async (req: Request, res: Response, next) => {
@@ -501,11 +843,12 @@ authRouter.patch('/profile', requireAuth, async (req: Request, res: Response, ne
       clientIp,
       userAgent
     );
+    const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
 
     res.json({
       success: true,
       message: 'Profile updated successfully.',
-      data: updatedProfile,
+      data: updatedProfile ? { ...updatedProfile, hasBiometrics } : updatedProfile,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {

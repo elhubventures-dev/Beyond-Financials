@@ -97,7 +97,12 @@ function mapChallengeRow(row: ChallengeRow): WebAuthnChallengeRecord {
   return {
     id: row.id,
     userId: row.user_id,
-    purpose: row.purpose === 'REGISTRATION' ? 'REGISTRATION' : 'AUTHENTICATION',
+    purpose:
+      row.purpose === 'REGISTRATION'
+        ? 'REGISTRATION'
+        : row.purpose === 'STEP_UP'
+          ? 'STEP_UP'
+          : 'AUTHENTICATION',
     challenge: row.challenge,
     rpId: row.rp_id,
     expectedOrigin: row.expected_origin,
@@ -147,6 +152,25 @@ class WebAuthnStore {
     return Array.from(this.memCredentials.values())
       .filter((cred) => cred.userId === userId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public async hasUserCredentials(userId: string): Promise<boolean> {
+    if (isDatabaseConfigured()) {
+      const result = await query<{ exists: boolean }>(
+        `SELECT EXISTS(
+           SELECT 1 FROM webauthn_credentials WHERE user_id = $1
+         ) AS exists`,
+        [userId]
+      );
+      return Boolean(result.rows[0]?.exists);
+    }
+
+    for (const cred of this.memCredentials.values()) {
+      if (cred.userId === userId) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public async findByCredentialId(

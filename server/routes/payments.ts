@@ -27,6 +27,7 @@ import {
 import { NotificationCategory, NotificationSeverity } from '../types/notificationsStatements';
 import { createDistributedRateLimiter } from '../middleware/authRateLimit';
 import { buildUserOrHashedIpSubject } from '../services/rateLimitStore';
+import { transactionAuthService } from '../services/transactionAuthService';
 
 export const paymentsRouter = Router();
 export const paymentWebhookRouter = Router();
@@ -179,6 +180,11 @@ paymentsRouter.post(
       const amountKobo = parseAmountToKobo(body, 'amount');
       const narration = typeof body.narration === 'string' ? body.narration.trim() : undefined;
       const idempotencyKey = readIdempotencyKey(req);
+
+      // Final step server-side authorization: Biometric step-up token or 6-digit passcode
+      await transactionAuthService.enforceTransferAuthorization(req, {
+        action: 'EXTERNAL_PAYOUT',
+      });
 
       try {
         const result = await payoutStore.createPayoutRequest(req.user!.id, {

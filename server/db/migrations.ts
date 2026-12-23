@@ -948,6 +948,40 @@ export const MIGRATIONS: readonly Migration[] = [
         ADD COLUMN IF NOT EXISTS last_reauth_at TIMESTAMPTZ;
     `,
   },
+  {
+    version: '0014',
+    name: 'passcode_and_transaction_auth',
+    sql: `
+      -- 42. Customer 6-Digit Passcode Hash (scrypt salted hash; never plaintext)
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS passcode_hash TEXT,
+        ADD COLUMN IF NOT EXISTS passcode_updated_at TIMESTAMPTZ;
+
+      -- 43. Single-Use Biometric / Step-Up Transaction Authorization Tokens
+      CREATE TABLE IF NOT EXISTS transaction_auth_tokens (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL REFERENCES user_sessions(id) ON DELETE CASCADE,
+        purpose TEXT NOT NULL CHECK (purpose IN ('TRANSACTION', 'UNLOCK')),
+        auth_method TEXT NOT NULL CHECK (auth_method IN ('WEBAUTHN', 'PASSCODE')),
+        expires_at TIMESTAMPTZ NOT NULL,
+        consumed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tx_auth_tokens_user_expires
+        ON transaction_auth_tokens (user_id, expires_at ASC)
+        WHERE consumed_at IS NULL;
+
+      -- 44. Extend webauthn_challenges purpose check to allow STEP_UP verification
+      ALTER TABLE webauthn_challenges
+        DROP CONSTRAINT IF EXISTS webauthn_challenges_purpose_check;
+      ALTER TABLE webauthn_challenges
+        ADD CONSTRAINT webauthn_challenges_purpose_check
+        CHECK (purpose IN ('REGISTRATION', 'AUTHENTICATION', 'STEP_UP'));
+    `,
+  },
 ];
 
 // Advisory lock key reserved for Beyond Financials schema migrations

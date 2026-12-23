@@ -116,7 +116,17 @@ export type SecurityEventType =
   | 'STAFF_SUSPENDED'
   | 'STAFF_REACTIVATED'
   | 'STAFF_DEACTIVATED'
-  | 'STAFF_SESSIONS_REVOKED';
+  | 'STAFF_SESSIONS_REVOKED'
+  | 'PASSCODE_SET'
+  | 'PASSCODE_CHANGED'
+  | 'PASSCODE_LOGIN_SUCCESS'
+  | 'PASSCODE_LOGIN_FAILURE'
+  | 'PASSCODE_UNLOCK_SUCCESS'
+  | 'PASSCODE_UNLOCK_FAILURE'
+  | 'TRANSACTION_AUTH_SUCCESS'
+  | 'TRANSACTION_AUTH_FAILURE'
+  | 'WEBAUTHN_STEP_UP_SUCCESS'
+  | 'WEBAUTHN_STEP_UP_FAILURE';
 
 /**
  * Core User Entity (Server-side model)
@@ -132,6 +142,8 @@ export interface UserEntity {
   timezone: string; // e.g. 'Africa/Lagos'
   locale: string; // e.g. 'en'
   passwordHash: string; // scrypt/pbkdf2 salted hash
+  passcodeHash?: string | null; // scrypt salted hash of 6-digit passcode
+  passcodeUpdatedAt?: string | null;
   accountType: AccountType;
   status: UserStatus;
   roles: UserRole[];
@@ -179,6 +191,8 @@ export interface UserProfile {
   permissions: Permission[];
   emailVerified: boolean;
   phoneVerified: boolean;
+  hasPasscode: boolean;
+  hasBiometrics?: boolean;
   lastLoginAt: string | null;
   createdAt: string;
 }

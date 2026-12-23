@@ -46,6 +46,7 @@ import { Button } from '../../ui/Button';
 import { Badge } from '../../ui/Badge';
 import { Input } from '../../ui/Input';
 import { AlertBanner } from '../../ui/AlertBanner';
+import { TransactionAuthModal, TransactionAuthProof } from '../TransactionAuthModal';
 import {
   INTERNAL_P2P_FEE_KOBO,
   TransferOutcomeStatus,
@@ -130,10 +131,12 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
   const [beneficiaryNickname, setBeneficiaryNickname] = useState('');
   const [amountTouched, setAmountTouched] = useState(false);
 
-  // Step 4: Secure confirmation & idempotency
+  // Step 4: Secure confirmation, final auth modal & idempotency
   const [authorizationChecked, setAuthorizationChecked] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => buildTransferIdempotencyKey());
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalError, setAuthModalError] = useState<string | null>(null);
 
   // Step 5: Authoritative result
   const [result, setResult] = useState<TransferResultRecord | null>(null);
@@ -312,12 +315,21 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
     setStep('confirm');
   };
 
-  const handleExecuteTransfer = async () => {
+  const handleRequestTransferAuth = () => {
+    if (!selectedRecipient || !amountValidation.isValid || !authorizationChecked || isSubmitting) {
+      return;
+    }
+    setAuthModalError(null);
+    setAuthModalOpen(true);
+  };
+
+  const handleExecuteTransfer = async (proof: TransactionAuthProof) => {
     if (!selectedRecipient || !amountValidation.isValid || !authorizationChecked || isSubmitting) {
       return;
     }
 
     setIsSubmitting(true);
+    setAuthModalError(null);
     const cleanedNarration = narration.trim() || 'Beyond Financials P2P Transfer';
     const shouldSave = saveBeneficiary && !existingBeneficiaryMatch;
     const cleanedNickname = beneficiaryNickname.trim();
@@ -335,10 +347,33 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
           narration: cleanedNarration,
           saveBeneficiary: shouldSave,
           ...(shouldSave && cleanedNickname ? { beneficiaryNickname: cleanedNickname } : {}),
+          ...(proof.authorizationToken ? { authorizationToken: proof.authorizationToken } : {}),
+          ...(proof.passcode ? { passcode: proof.passcode } : {}),
         }),
       });
 
       const payload = await res.json().catch(() => null);
+      const errorCode = payload?.error?.code || '';
+      const isAuthRetryableError =
+        !res.ok &&
+        (res.status === 401 ||
+          res.status === 423 ||
+          errorCode === 'INVALID_PASSCODE' ||
+          errorCode === 'INVALID_PASSCODE_FORMAT' ||
+          errorCode === 'INVALID_AUTHORIZATION_TOKEN' ||
+          errorCode === 'TRANSACTION_AUTH_REQUIRED' ||
+          errorCode === 'PASSCODE_NOT_CONFIGURED' ||
+          errorCode === 'ACCOUNT_LOCKED');
+
+      if (isAuthRetryableError) {
+        setAuthModalError(
+          payload?.message || 'Transaction authorization failed. Please verify and try again.'
+        );
+        return;
+      }
+
+      setAuthModalOpen(false);
+
       const outcome = normalizeTransferResultStatus({
         networkError: false,
         httpOk: res.ok,
@@ -384,6 +419,7 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
       });
       setStep('result');
     } catch {
+      setAuthModalOpen(false);
       // Network interruption / timeout / abort — NEVER convert into SUCCESS
       setResult({
         status: 'UNCERTAIN',
@@ -1136,7 +1172,7 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                   size="lg"
                   isLoading={isSubmitting}
                   disabled={!authorizationChecked || isSubmitting}
-                  onClick={handleExecuteTransfer}
+                  onClick={handleRequestTransferAuth}
                   leftIcon={<Send className="w-4 h-4" />}
                   className="w-full sm:w-auto"
                 >
@@ -1146,6 +1182,27 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                 </Button>
               </div>
             </Card>
+          )}
+
+          {/* Final Step Biometric / 6-Digit Passcode Authorization Modal */}
+          {selectedRecipient && (
+            <TransactionAuthModal
+              isOpen={authModalOpen}
+              onClose={() => {
+                if (!isSubmitting) {
+                  setAuthModalOpen(false);
+                  setAuthModalError(null);
+                }
+              }}
+              title="Authorize Internal Transfer"
+              recipientName={selectedRecipient.accountName}
+              recipientDetail={`${formatWalletAccountDisplay(selectedRecipient.accountNumber)} · Beyond Financials`}
+              amountFormatted={formatKoboToNgn(amountValidation.totalDebitKobo)}
+              isSubmitting={isSubmitting}
+              serverError={authModalError}
+              onClearServerError={() => setAuthModalError(null)}
+              onAuthorized={handleExecuteTransfer}
+            />
           )}
 
           {/* STEP 5: AUTHORITATIVE RESULT */}

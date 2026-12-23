@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Link, useRouter } from '../../router/Router';
 import { useAuth } from '../../providers/AuthProvider';
 import { BrandLogo } from '../../components/ui/BrandLogo';
+import { PasscodeInput } from '../../components/ui/PasscodeInput';
 import { PWAInstallButton } from '../../components/pwa/PWAInstallButton';
 import { BiometricSupportStatus, detectBiometricSupport } from '../../utils/webauthn';
 import { apiFetch } from '../../utils/apiSession';
@@ -20,14 +21,17 @@ import {
   AlertCircle,
   Sparkles,
   Fingerprint,
+  KeyRound,
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
-  const { login, loginWithBiometrics, isAuthenticated } = useAuth();
+  const { login, loginWithPasscode, loginWithBiometrics, isAuthenticated } = useAuth();
   const { navigate } = useRouter();
 
+  const [authMode, setAuthMode] = useState<'passcode' | 'password'>('passcode');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passcode, setPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBiometricLoading, setIsBiometricLoading] = useState(false);
@@ -55,18 +59,34 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setErrorMessage(null);
 
-    if (!email.trim() || !password) {
+    if (!email.trim()) {
+      setErrorMessage('Please enter your email address.');
+      return;
+    }
+
+    if (authMode === 'passcode') {
+      if (!/^\d{6}$/.test(passcode)) {
+        setErrorMessage('Please enter your 6-digit numeric passcode.');
+        return;
+      }
+    } else if (!password) {
       setErrorMessage('Please enter both email and password.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const res = await login(email.trim(), password);
+      const res =
+        authMode === 'passcode'
+          ? await loginWithPasscode(email.trim(), passcode)
+          : await login(email.trim(), password);
       if (res.success) {
         navigate('/app');
       } else {
         setErrorMessage(res.message);
+        if (authMode === 'passcode') {
+          setPasscode('');
+        }
       }
     } catch {
       setErrorMessage('An unexpected error occurred during login. Please try again.');
@@ -129,7 +149,9 @@ export const LoginPage: React.FC = () => {
     if (demoType === 'customer') {
       setEmail('customer@beyondfinancials.ng');
       setPassword('BeyondPass2026!');
+      setPasscode('246810');
     } else {
+      setAuthMode('password');
       setEmail('admin@beyondfinancials.ng');
       setPassword('AdminMaster2026!');
     }
@@ -203,6 +225,48 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
+          {/* Authentication Method Switcher */}
+          <div
+            role="tablist"
+            aria-label="Sign-in method"
+            className="grid grid-cols-2 p-1 mb-5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-200/80 dark:border-slate-800"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'passcode'}
+              onClick={() => {
+                setAuthMode('passcode');
+                setErrorMessage(null);
+              }}
+              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                authMode === 'passcode'
+                  ? 'bg-white dark:bg-[#132542] text-[#001B40] dark:text-white shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#0046AD] dark:text-blue-400" />
+              <span>6-Digit Passcode</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'password'}
+              onClick={() => {
+                setAuthMode('password');
+                setErrorMessage(null);
+              }}
+              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                authMode === 'password'
+                  ? 'bg-white dark:bg-[#132542] text-[#001B40] dark:text-white shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 text-[#0046AD] dark:text-blue-400" />
+              <span>Password</span>
+            </button>
+          </div>
+
           {/* Login Form */}
           <form className="space-y-5" onSubmit={handleSubmit}>
             <div>
@@ -227,43 +291,68 @@ export const LoginPage: React.FC = () => {
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="password" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                  Password
-                </label>
-                <Link
-                  to="/forgot-password"
-                  className="text-xs font-semibold text-[#0046AD] dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline"
-                >
-                  Forgot password?
-                </Link>
-              </div>
-              <div className="relative rounded-xl shadow-2xs">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="block w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0A1526] focus:outline-none focus:ring-2 focus:ring-[#0046AD] focus:border-transparent transition-all"
+            {authMode === 'passcode' ? (
+              <div className="space-y-2">
+                <PasscodeInput
+                  idPrefix="login-passcode"
+                  label="6-Digit Security Passcode"
+                  value={passcode}
+                  onChange={setPasscode}
+                  disabled={isSubmitting || isBiometricLoading}
+                  helperText="Enter the 6-digit passcode you created for your account."
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus:outline-none"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+                <div className="text-right">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('password');
+                      setErrorMessage(null);
+                    }}
+                    className="text-xs font-semibold text-[#0046AD] dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    Sign in with password instead
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="password" className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                    Password
+                  </label>
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs font-semibold text-[#0046AD] dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+                <div className="relative rounded-xl shadow-2xs">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="block w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-[#0A1526] focus:outline-none focus:ring-2 focus:ring-[#0046AD] focus:border-transparent transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus:outline-none"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -277,7 +366,7 @@ export const LoginPage: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  <span>Sign In</span>
+                  <span>{authMode === 'passcode' ? 'Sign In with Passcode' : 'Sign In'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

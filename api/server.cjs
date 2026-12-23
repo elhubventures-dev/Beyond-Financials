@@ -1050,6 +1050,40 @@ var MIGRATIONS = [
       ALTER TABLE user_sessions
         ADD COLUMN IF NOT EXISTS last_reauth_at TIMESTAMPTZ;
     `
+  },
+  {
+    version: "0014",
+    name: "passcode_and_transaction_auth",
+    sql: `
+      -- 42. Customer 6-Digit Passcode Hash (scrypt salted hash; never plaintext)
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS passcode_hash TEXT,
+        ADD COLUMN IF NOT EXISTS passcode_updated_at TIMESTAMPTZ;
+
+      -- 43. Single-Use Biometric / Step-Up Transaction Authorization Tokens
+      CREATE TABLE IF NOT EXISTS transaction_auth_tokens (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL REFERENCES user_sessions(id) ON DELETE CASCADE,
+        purpose TEXT NOT NULL CHECK (purpose IN ('TRANSACTION', 'UNLOCK')),
+        auth_method TEXT NOT NULL CHECK (auth_method IN ('WEBAUTHN', 'PASSCODE')),
+        expires_at TIMESTAMPTZ NOT NULL,
+        consumed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tx_auth_tokens_user_expires
+        ON transaction_auth_tokens (user_id, expires_at ASC)
+        WHERE consumed_at IS NULL;
+
+      -- 44. Extend webauthn_challenges purpose check to allow STEP_UP verification
+      ALTER TABLE webauthn_challenges
+        DROP CONSTRAINT IF EXISTS webauthn_challenges_purpose_check;
+      ALTER TABLE webauthn_challenges
+        ADD CONSTRAINT webauthn_challenges_purpose_check
+        CHECK (purpose IN ('REGISTRATION', 'AUTHENTICATION', 'STEP_UP'));
+    `
   }
 ];
 var MIGRATION_ADVISORY_LOCK_ID = 88240101;
@@ -1332,6 +1366,12 @@ var CryptoService = class {
       score: Math.min(score, 4),
       errors
     };
+  }
+  /**
+   * Validates that a customer passcode is strictly 6 numeric digits (0-9).
+   */
+  static isValidPasscode(passcode) {
+    return typeof passcode === "string" && /^\d{6}$/.test(passcode);
   }
   /**
    * Generates a cryptographically secure random identifier.
@@ -2259,6 +2299,8 @@ function mapUserRow(row) {
     timezone: row.timezone,
     locale: row.locale,
     passwordHash: row.password_hash,
+    passcodeHash: row.passcode_hash ?? null,
+    passcodeUpdatedAt: toIso(row.passcode_updated_at),
     accountType,
     status: row.status,
     roles,
@@ -2522,6 +2564,8 @@ var UserStore = class _UserStore {
       timezone: "Africa/Lagos",
       locale: "en",
       passwordHash: CryptoService.hashPassword("BeyondPass2026!"),
+      passcodeHash: CryptoService.hashPassword("246810"),
+      passcodeUpdatedAt: now,
       accountType: "CUSTOMER" /* CUSTOMER */,
       status: "ACTIVE" /* ACTIVE */,
       roles: customerRoles,
@@ -2608,6 +2652,13 @@ var UserStore = class _UserStore {
     if (!passwordValidation.isValid) {
       throw new Error(passwordValidation.errors.join(". "));
     }
+    let passcodeHash = null;
+    if (data.passcode !== void 0 && data.passcode !== "") {
+      if (!CryptoService.isValidPasscode(data.passcode)) {
+        throw new Error("Passcode must be exactly 6 numeric digits.");
+      }
+      passcodeHash = CryptoService.hashPassword(data.passcode);
+    }
     if (!data.termsAccepted) {
       throw new Error("You must review and accept the Terms of Service to register.");
     }
@@ -2630,6 +2681,8 @@ var UserStore = class _UserStore {
       timezone: data.timezone || "Africa/Lagos",
       locale: data.locale || "en",
       passwordHash,
+      passcodeHash,
+      passcodeUpdatedAt: passcodeHash ? nowIso : null,
       accountType: "CUSTOMER" /* CUSTOMER */,
       status: "ACTIVE" /* ACTIVE */,
       roles,
@@ -2666,14 +2719,14 @@ var UserStore = class _UserStore {
           await client.query(
             `INSERT INTO users (
                id, first_name, last_name, email, phone, country, country_code, timezone, locale,
-               password_hash, account_type, status, roles, permissions, failed_login_attempts, locked_until,
+               password_hash, passcode_hash, passcode_updated_at, account_type, status, roles, permissions, failed_login_attempts, locked_until,
                email_verified_at, phone_verified_at, last_login_at, last_password_change_at,
                terms_accepted_at, terms_version, created_at, updated_at
              ) VALUES (
                $1, $2, $3, $4, $5, $6, $7, $8, $9,
-               $10, $11, $12, $13::text[], $14::text[], $15, $16,
-               $17, $18, $19, $20,
-               $21, $22, $23, $24
+               $10, $11, $12, $13, $14, $15::text[], $16::text[], $17, $18,
+               $19, $20, $21, $22,
+               $23, $24, $25, $26
              )`,
             [
               newUser.id,
@@ -2686,6 +2739,8 @@ var UserStore = class _UserStore {
               newUser.timezone,
               newUser.locale,
               newUser.passwordHash,
+              newUser.passcodeHash ?? null,
+              newUser.passcodeUpdatedAt ?? null,
               newUser.accountType,
               newUser.status,
               newUser.roles,
@@ -5666,10 +5721,51 @@ var UserStore = class _UserStore {
     );
     return { sessionsRevoked };
   }
+  /**
+   * Sets or rotates a user's 6-digit passcode (stored exclusively as a salted scrypt hash).
+   */
+  async setPasscode(userId, newPasscode, hadExistingPasscode, ipAddress, userAgent) {
+    if (!CryptoService.isValidPasscode(newPasscode)) {
+      throw new Error("Passcode must be exactly 6 numeric digits.");
+    }
+    const passcodeHash = CryptoService.hashPassword(newPasscode);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    if (isDatabaseConfigured()) {
+      const res = await query(
+        `UPDATE users
+            SET passcode_hash = $2,
+                passcode_updated_at = $3,
+                updated_at = $3
+          WHERE id = $1`,
+        [userId, passcodeHash, nowIso]
+      );
+      if (!res.rowCount) {
+        throw new Error("User account not found.");
+      }
+    } else {
+      this.ensureMemorySeeded();
+      const user = this.users.get(userId);
+      if (!user) {
+        throw new Error("User account not found.");
+      }
+      user.passcodeHash = passcodeHash;
+      user.passcodeUpdatedAt = nowIso;
+      user.updatedAt = nowIso;
+    }
+    await this.recordSecurityEvent(
+      hadExistingPasscode ? "PASSCODE_CHANGED" : "PASSCODE_SET",
+      userId,
+      userId,
+      ipAddress,
+      userAgent,
+      {}
+    );
+    return { passcodeUpdatedAt: nowIso };
+  }
   // ==========================================
   // SERIALIZATION & SANITIZATION
   // ==========================================
-  toPublicProfile(user) {
+  toPublicProfile(user, hasBiometrics) {
     return {
       id: user.id,
       firstName: user.firstName,
@@ -5686,6 +5782,8 @@ var UserStore = class _UserStore {
       permissions: user.permissions,
       emailVerified: Boolean(user.emailVerifiedAt),
       phoneVerified: Boolean(user.phoneVerifiedAt),
+      hasPasscode: Boolean(user.passcodeHash),
+      ...hasBiometrics !== void 0 ? { hasBiometrics } : {},
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt
     };
@@ -9431,6 +9529,19 @@ var adminStaffMutationRateLimiter = createDistributedRateLimiter({
   failureMode: "fail-closed",
   message: (retryAfterSeconds) => `Too many staff management requests. Please wait ${retryAfterSeconds} seconds before retrying.`
 });
+var passcodeVerifyRateLimiter = createDistributedRateLimiter({
+  scope: "auth:passcode-verify",
+  windowMs: 15 * 60 * 1e3,
+  // 15 mins
+  maxRequests: 10,
+  // 10 attempts per 15 mins per user/IP
+  windowMsEnvVar: "RATE_LIMIT_PASSCODE_VERIFY_WINDOW_MS",
+  maxRequestsEnvVar: "RATE_LIMIT_PASSCODE_VERIFY_MAX",
+  keyGenerator: buildUserOrHashedIpSubject,
+  errorCode: "RATE_LIMIT_EXCEEDED",
+  failureMode: "fail-closed",
+  message: (retryAfterSeconds) => `Too many passcode verification attempts. Please wait ${retryAfterSeconds} seconds before trying again.`
+});
 
 // server/routes/waitlist.ts
 var waitlistRouter = (0, import_express2.Router)();
@@ -10684,6 +10795,321 @@ function requirePermission(permission) {
   };
 }
 
+// server/services/webauthnStore.ts
+var WEBAUTHN_CHALLENGE_TTL_MS = 5 * 60 * 1e3;
+var MAX_CREDENTIALS_PER_USER = 10;
+function toIso3(value) {
+  if (!value) return null;
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+function normalizeTransports(raw) {
+  if (!Array.isArray(raw)) return [];
+  const allowed = /* @__PURE__ */ new Set([
+    "ble",
+    "cable",
+    "hybrid",
+    "internal",
+    "nfc",
+    "smart-card",
+    "usb"
+  ]);
+  return raw.filter(
+    (item) => typeof item === "string" && allowed.has(item)
+  );
+}
+function mapCredentialRow(row) {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    credentialId: row.credential_id,
+    publicKeyBase64Url: row.public_key,
+    counter: Number(row.counter) || 0,
+    deviceName: row.device_name,
+    authenticatorAttachment: row.authenticator_attachment || "platform",
+    credentialDeviceType: row.credential_device_type === "multiDevice" ? "multiDevice" : "singleDevice",
+    credentialBackedUp: Boolean(row.credential_backed_up),
+    transports: normalizeTransports(row.transports),
+    aaguid: row.aaguid || null,
+    lastUsedAt: toIso3(row.last_used_at),
+    createdAt: toIso3(row.created_at) || (/* @__PURE__ */ new Date()).toISOString(),
+    updatedAt: toIso3(row.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function mapChallengeRow(row) {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    purpose: row.purpose === "REGISTRATION" ? "REGISTRATION" : row.purpose === "STEP_UP" ? "STEP_UP" : "AUTHENTICATION",
+    challenge: row.challenge,
+    rpId: row.rp_id,
+    expectedOrigin: row.expected_origin,
+    expiresAt: toIso3(row.expires_at) || (/* @__PURE__ */ new Date(0)).toISOString(),
+    createdAt: toIso3(row.created_at) || (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function toPublicWebAuthnCredential(record) {
+  return {
+    id: record.id,
+    deviceName: record.deviceName,
+    authenticatorAttachment: record.authenticatorAttachment,
+    credentialDeviceType: record.credentialDeviceType,
+    credentialBackedUp: record.credentialBackedUp,
+    transports: record.transports,
+    lastUsedAt: record.lastUsedAt,
+    createdAt: record.createdAt
+  };
+}
+var WebAuthnStore = class {
+  constructor() {
+    this.memCredentials = /* @__PURE__ */ new Map();
+    // keyed by internal id
+    this.memChallenges = /* @__PURE__ */ new Map();
+  }
+  resetForTests() {
+    this.memCredentials.clear();
+    this.memChallenges.clear();
+  }
+  async listUserCredentials(userId) {
+    if (isDatabaseConfigured()) {
+      const result = await query(
+        `SELECT id, user_id, credential_id, public_key, counter, device_name,
+                authenticator_attachment, credential_device_type, credential_backed_up,
+                transports, aaguid, last_used_at, created_at, updated_at
+         FROM webauthn_credentials
+         WHERE user_id = $1
+         ORDER BY created_at DESC`,
+        [userId]
+      );
+      return result.rows.map(mapCredentialRow);
+    }
+    return Array.from(this.memCredentials.values()).filter((cred) => cred.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async hasUserCredentials(userId) {
+    if (isDatabaseConfigured()) {
+      const result = await query(
+        `SELECT EXISTS(
+           SELECT 1 FROM webauthn_credentials WHERE user_id = $1
+         ) AS exists`,
+        [userId]
+      );
+      return Boolean(result.rows[0]?.exists);
+    }
+    for (const cred of this.memCredentials.values()) {
+      if (cred.userId === userId) {
+        return true;
+      }
+    }
+    return false;
+  }
+  async findByCredentialId(credentialId) {
+    if (isDatabaseConfigured()) {
+      const result = await query(
+        `SELECT id, user_id, credential_id, public_key, counter, device_name,
+                authenticator_attachment, credential_device_type, credential_backed_up,
+                transports, aaguid, last_used_at, created_at, updated_at
+         FROM webauthn_credentials
+         WHERE credential_id = $1
+         LIMIT 1`,
+        [credentialId]
+      );
+      return result.rows[0] ? mapCredentialRow(result.rows[0]) : null;
+    }
+    for (const cred of this.memCredentials.values()) {
+      if (cred.credentialId === credentialId) {
+        return cred;
+      }
+    }
+    return null;
+  }
+  async saveCredential(input) {
+    const id = CryptoService.generateId("wcred", 12);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const publicKeyBase64Url = Buffer.from(input.publicKey).toString("base64url");
+    const cleanTransports = normalizeTransports(input.transports);
+    if (isDatabaseConfigured()) {
+      const result = await query(
+        `INSERT INTO webauthn_credentials (
+          id, user_id, credential_id, public_key, counter, device_name,
+          authenticator_attachment, credential_device_type, credential_backed_up,
+          transports, aaguid, created_at, updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $12)
+        RETURNING id, user_id, credential_id, public_key, counter, device_name,
+                  authenticator_attachment, credential_device_type, credential_backed_up,
+                  transports, aaguid, last_used_at, created_at, updated_at`,
+        [
+          id,
+          input.userId,
+          input.credentialId,
+          publicKeyBase64Url,
+          input.counter,
+          input.deviceName,
+          input.authenticatorAttachment,
+          input.credentialDeviceType,
+          input.credentialBackedUp,
+          JSON.stringify(cleanTransports),
+          input.aaguid || null,
+          now
+        ]
+      );
+      return mapCredentialRow(result.rows[0]);
+    }
+    for (const existing of this.memCredentials.values()) {
+      if (existing.credentialId === input.credentialId) {
+        throw new Error("This biometric passkey is already registered.");
+      }
+    }
+    const record = {
+      id,
+      userId: input.userId,
+      credentialId: input.credentialId,
+      publicKeyBase64Url,
+      counter: input.counter,
+      deviceName: input.deviceName,
+      authenticatorAttachment: input.authenticatorAttachment,
+      credentialDeviceType: input.credentialDeviceType,
+      credentialBackedUp: input.credentialBackedUp,
+      transports: cleanTransports,
+      aaguid: input.aaguid || null,
+      lastUsedAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
+    this.memCredentials.set(id, record);
+    return record;
+  }
+  async recordCredentialUsage(recordId, newCounter, credentialBackedUp) {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    if (isDatabaseConfigured()) {
+      await query(
+        `UPDATE webauthn_credentials
+         SET counter = $2,
+             credential_backed_up = $3,
+             last_used_at = $4,
+             updated_at = $4
+         WHERE id = $1`,
+        [recordId, newCounter, credentialBackedUp, now]
+      );
+      return;
+    }
+    const existing = this.memCredentials.get(recordId);
+    if (existing) {
+      existing.counter = newCounter;
+      existing.credentialBackedUp = credentialBackedUp;
+      existing.lastUsedAt = now;
+      existing.updatedAt = now;
+    }
+  }
+  async renameCredential(userId, recordId, deviceName) {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    if (isDatabaseConfigured()) {
+      const result = await query(
+        `UPDATE webauthn_credentials
+         SET device_name = $3, updated_at = $4
+         WHERE id = $1 AND user_id = $2
+         RETURNING id, user_id, credential_id, public_key, counter, device_name,
+                   authenticator_attachment, credential_device_type, credential_backed_up,
+                   transports, aaguid, last_used_at, created_at, updated_at`,
+        [recordId, userId, deviceName, now]
+      );
+      return result.rows[0] ? mapCredentialRow(result.rows[0]) : null;
+    }
+    const existing = this.memCredentials.get(recordId);
+    if (!existing || existing.userId !== userId) return null;
+    existing.deviceName = deviceName;
+    existing.updatedAt = now;
+    return existing;
+  }
+  async deleteCredential(userId, recordId) {
+    if (isDatabaseConfigured()) {
+      const result = await query(
+        `DELETE FROM webauthn_credentials
+         WHERE id = $1 AND user_id = $2
+         RETURNING id, user_id, credential_id, public_key, counter, device_name,
+                   authenticator_attachment, credential_device_type, credential_backed_up,
+                   transports, aaguid, last_used_at, created_at, updated_at`,
+        [recordId, userId]
+      );
+      return result.rows[0] ? mapCredentialRow(result.rows[0]) : null;
+    }
+    const existing = this.memCredentials.get(recordId);
+    if (!existing || existing.userId !== userId) return null;
+    this.memCredentials.delete(recordId);
+    return existing;
+  }
+  async createChallenge(input) {
+    const id = CryptoService.generateId("wchal", 16);
+    const now = Date.now();
+    const createdAt = new Date(now).toISOString();
+    const expiresAt = new Date(now + WEBAUTHN_CHALLENGE_TTL_MS).toISOString();
+    if (isDatabaseConfigured()) {
+      await query("DELETE FROM webauthn_challenges WHERE expires_at < NOW()");
+      const result = await query(
+        `INSERT INTO webauthn_challenges (id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at`,
+        [
+          id,
+          input.userId,
+          input.purpose,
+          input.challenge,
+          input.rpId,
+          input.expectedOrigin,
+          expiresAt,
+          createdAt
+        ]
+      );
+      return mapChallengeRow(result.rows[0]);
+    }
+    for (const [key, item] of this.memChallenges.entries()) {
+      if (new Date(item.expiresAt).getTime() <= now) {
+        this.memChallenges.delete(key);
+      }
+    }
+    const record = {
+      id,
+      userId: input.userId,
+      purpose: input.purpose,
+      challenge: input.challenge,
+      rpId: input.rpId,
+      expectedOrigin: input.expectedOrigin,
+      expiresAt,
+      createdAt
+    };
+    this.memChallenges.set(id, record);
+    return record;
+  }
+  /**
+   * Atomically consumes a single-use challenge. Returns null if missing, wrong purpose,
+   * mismatched user (for registration), or expired.
+   */
+  async consumeChallenge(challengeId, purpose, expectedUserId) {
+    if (!challengeId || typeof challengeId !== "string") return null;
+    if (isDatabaseConfigured()) {
+      const result = expectedUserId ? await query(
+        `DELETE FROM webauthn_challenges
+             WHERE id = $1 AND purpose = $2 AND user_id = $3 AND expires_at > NOW()
+             RETURNING id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at`,
+        [challengeId, purpose, expectedUserId]
+      ) : await query(
+        `DELETE FROM webauthn_challenges
+             WHERE id = $1 AND purpose = $2 AND expires_at > NOW()
+             RETURNING id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at`,
+        [challengeId, purpose]
+      );
+      return result.rows[0] ? mapChallengeRow(result.rows[0]) : null;
+    }
+    const record = this.memChallenges.get(challengeId);
+    if (!record) return null;
+    this.memChallenges.delete(challengeId);
+    if (record.purpose !== purpose) return null;
+    if (expectedUserId && record.userId !== expectedUserId) return null;
+    if (new Date(record.expiresAt).getTime() <= Date.now()) return null;
+    return record;
+  }
+};
+var webauthnStore = new WebAuthnStore();
+
 // server/routes/auth.ts
 var authRouter = (0, import_express5.Router)();
 function setNoStore(res) {
@@ -10721,7 +11147,19 @@ var TIMEZONE_REGEX = /^[A-Za-z0-9_+\-/]{2,64}$/;
 var LOCALE_REGEX = /^[a-zA-Z]{2}(?:-[a-zA-Z]{2})?$/;
 authRouter.post("/register", registerRateLimiter, async (req, res, next) => {
   try {
-    const { firstName, lastName, email, phone, password, confirmPassword, termsAccepted, country, countryCode } = req.body;
+    const {
+      firstName,
+      lastName,
+      email,
+      phone,
+      password,
+      confirmPassword,
+      passcode,
+      confirmPasscode,
+      termsAccepted,
+      country,
+      countryCode
+    } = req.body;
     if (!firstName || typeof firstName !== "string" || firstName.trim().length < 2 || firstName.trim().length > 80) {
       throw new AppError("First name is required (2 to 80 characters).", 400, "INVALID_FIRST_NAME");
     }
@@ -10739,6 +11177,16 @@ authRouter.post("/register", registerRateLimiter, async (req, res, next) => {
     }
     if (password !== confirmPassword) {
       throw new AppError("Passwords do not match.", 400, "PASSWORDS_MISMATCH");
+    }
+    let normalizedPasscode;
+    if (passcode !== void 0 && passcode !== null && passcode !== "") {
+      if (typeof passcode !== "string" || !CryptoService.isValidPasscode(passcode.trim())) {
+        throw new AppError("Security passcode must be exactly 6 numeric digits.", 400, "INVALID_PASSCODE");
+      }
+      if (typeof confirmPasscode !== "string" || confirmPasscode.trim() !== passcode.trim()) {
+        throw new AppError("Passcodes do not match.", 400, "PASSCODE_MISMATCH");
+      }
+      normalizedPasscode = passcode.trim();
     }
     if (!termsAccepted) {
       throw new AppError("You must acknowledge and accept the Terms of Service to register.", 400, "TERMS_REQUIRED");
@@ -10761,6 +11209,7 @@ authRouter.post("/register", registerRateLimiter, async (req, res, next) => {
         email,
         phone,
         password,
+        passcode: normalizedPasscode,
         country: country ? country.trim().toUpperCase() : "NG",
         countryCode: countryCode ? countryCode.trim() : "+234",
         termsAccepted: Boolean(termsAccepted),
@@ -10792,7 +11241,7 @@ authRouter.post("/register", registerRateLimiter, async (req, res, next) => {
         success: true,
         message: "Account successfully created. Welcome to Beyond Financials.",
         data: {
-          user: result.user,
+          user: { ...result.user, hasBiometrics: false },
           ...issuedPayload,
           emailVerification,
           ...allowsDevTokenDisclosure() && verification ? { devVerificationToken: verification.token } : {}
@@ -10869,7 +11318,8 @@ authRouter.post("/login", loginRateLimiter, async (req, res, next) => {
       authTransport,
       revokePreviousRawToken: previousCookieToken
     });
-    const publicProfile = userStore.toPublicProfile(user);
+    const hasBiometrics = await webauthnStore.hasUserCredentials(user.id);
+    const publicProfile = userStore.toPublicProfile(user, hasBiometrics);
     const issuedPayload = buildIssuedSessionPayload(req, res, session, rawToken, isBrowser);
     res.json({
       success: true,
@@ -10877,6 +11327,103 @@ authRouter.post("/login", loginRateLimiter, async (req, res, next) => {
       data: {
         user: publicProfile,
         ...issuedPayload
+      },
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+authRouter.post("/login-passcode", loginRateLimiter, async (req, res, next) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+    const passcode = typeof req.body?.passcode === "string" ? req.body.passcode.trim() : "";
+    if (!email || !CryptoService.isValidEmail(email)) {
+      throw new AppError("A valid email address is required.", 400, "INVALID_EMAIL");
+    }
+    if (!CryptoService.isValidPasscode(passcode)) {
+      throw new AppError("A 6-digit numeric passcode is required.", 400, "INVALID_PASSCODE");
+    }
+    const clientIp = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers["user-agent"];
+    const normalizedEmail = CryptoService.normalizeEmail(email);
+    const user = await userStore.findByEmail(normalizedEmail);
+    const dummyHash = "scrypt:00000000000000000000000000000000:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+    if (!user || !user.passcodeHash) {
+      CryptoService.verifyPassword(passcode, dummyHash);
+      await userStore.recordSecurityEvent(
+        "PASSCODE_LOGIN_FAILURE",
+        null,
+        user?.id ?? null,
+        clientIp,
+        userAgent,
+        { reason: !user ? "Account not found (enumerated safely)" : "Passcode not configured" }
+      );
+      throw new AppError("Invalid email or 6-digit passcode.", 401, "INVALID_CREDENTIALS");
+    }
+    if (user.status === "SUSPENDED" /* SUSPENDED */) {
+      throw new AppError(
+        "Your account has been suspended. Please contact Beyond Financials compliance support.",
+        403,
+        "ACCOUNT_SUSPENDED"
+      );
+    }
+    if (user.status === "DEACTIVATED" /* DEACTIVATED */) {
+      throw new AppError("This account has been deactivated.", 403, "ACCOUNT_DEACTIVATED");
+    }
+    if (user.status === "PENDING_VERIFICATION" /* PENDING_VERIFICATION */) {
+      throw new AppError(
+        "Please verify your account before signing in.",
+        403,
+        "ACCOUNT_PENDING_VERIFICATION"
+      );
+    }
+    const lockStatus = await userStore.isAccountLocked(user);
+    if (lockStatus.isLocked) {
+      throw new AppError(
+        `Account temporarily locked due to multiple failed login attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+        423,
+        "ACCOUNT_LOCKED"
+      );
+    }
+    const isPasscodeValid = CryptoService.verifyPassword(passcode, user.passcodeHash);
+    if (!isPasscodeValid) {
+      await userStore.recordFailedLogin(user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        "PASSCODE_LOGIN_FAILURE",
+        user.id,
+        user.id,
+        clientIp,
+        userAgent,
+        { reason: "Incorrect 6-digit passcode" }
+      );
+      throw new AppError("Invalid email or 6-digit passcode.", 401, "INVALID_CREDENTIALS");
+    }
+    await userStore.recordSuccessfulLogin(user, clientIp, userAgent);
+    await userStore.recordSecurityEvent(
+      "PASSCODE_LOGIN_SUCCESS",
+      user.id,
+      user.id,
+      clientIp,
+      userAgent
+    );
+    const isBrowser = isBrowserAuthRequest(req);
+    const authTransport = isBrowser ? "cookie" : "bearer";
+    const previousCookieToken = extractSessionCookie(req);
+    const { session, rawToken } = await userStore.createSession(user.id, clientIp, userAgent, {
+      authTransport,
+      revokePreviousRawToken: previousCookieToken
+    });
+    const hasBiometrics = await webauthnStore.hasUserCredentials(user.id);
+    const publicProfile = userStore.toPublicProfile(user, hasBiometrics);
+    const issuedPayload = buildIssuedSessionPayload(req, res, session, rawToken, isBrowser);
+    res.json({
+      success: true,
+      message: "Passcode sign-in successful.",
+      data: {
+        user: publicProfile,
+        ...issuedPayload,
+        authenticationMethod: "passcode"
       },
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     });
@@ -10904,25 +11451,31 @@ authRouter.post("/logout", sessionEndpointRateLimiter, requireAuth, async (req, 
     next(error);
   }
 });
-authRouter.get("/session", sessionEndpointRateLimiter, requireAuth, (req, res) => {
-  setNoStore(res);
-  res.json({
-    success: true,
-    data: {
-      user: req.userProfile,
-      session: {
-        sessionId: req.session?.id,
-        expiresAt: req.session?.expiresAt,
-        absoluteExpiresAt: req.session?.absoluteExpiresAt,
-        createdAt: req.session?.createdAt,
-        lastActiveAt: req.session?.lastActiveAt,
-        lastReauthAt: req.session?.lastReauthAt ?? null,
-        authTransport: req.session?.authTransport
+authRouter.get("/session", sessionEndpointRateLimiter, requireAuth, async (req, res, next) => {
+  try {
+    setNoStore(res);
+    const hasBiometrics = req.user ? await webauthnStore.hasUserCredentials(req.user.id) : false;
+    const enrichedUser = req.user ? userStore.toPublicProfile(req.user, hasBiometrics) : req.userProfile;
+    res.json({
+      success: true,
+      data: {
+        user: enrichedUser,
+        session: {
+          sessionId: req.session?.id,
+          expiresAt: req.session?.expiresAt,
+          absoluteExpiresAt: req.session?.absoluteExpiresAt,
+          createdAt: req.session?.createdAt,
+          lastActiveAt: req.session?.lastActiveAt,
+          lastReauthAt: req.session?.lastReauthAt ?? null,
+          authTransport: req.session?.authTransport
+        },
+        ...req.authTransport === "cookie" && req.session?.csrfToken ? { csrfToken: req.session.csrfToken } : {}
       },
-      ...req.authTransport === "cookie" && req.session?.csrfToken ? { csrfToken: req.session.csrfToken } : {}
-    },
-    timestamp: (/* @__PURE__ */ new Date()).toISOString()
-  });
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 authRouter.post(
   "/reauthenticate",
@@ -10983,12 +11536,173 @@ authRouter.get("/csrf", sessionEndpointRateLimiter, requireAuth, (req, res) => {
     timestamp: (/* @__PURE__ */ new Date()).toISOString()
   });
 });
-authRouter.get("/profile", requireAuth, (req, res) => {
-  res.json({
-    success: true,
-    data: req.userProfile,
-    timestamp: (/* @__PURE__ */ new Date()).toISOString()
-  });
+authRouter.post(
+  "/passcode",
+  requireAuth,
+  passwordChangeRateLimiter,
+  async (req, res, next) => {
+    try {
+      setNoStore(res);
+      if (!req.user) {
+        throw new AppError("Unauthorized.", 401, "UNAUTHORIZED");
+      }
+      const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+      const currentPasscode = typeof req.body?.currentPasscode === "string" ? req.body.currentPasscode.trim() : "";
+      const newPasscode = typeof req.body?.newPasscode === "string" ? req.body.newPasscode.trim() : "";
+      const confirmPasscode = typeof req.body?.confirmPasscode === "string" ? req.body.confirmPasscode.trim() : "";
+      if (!CryptoService.isValidPasscode(newPasscode)) {
+        throw new AppError("New passcode must be exactly 6 numeric digits.", 400, "INVALID_PASSCODE");
+      }
+      if (newPasscode !== confirmPasscode) {
+        throw new AppError("New passcodes do not match.", 400, "PASSCODE_MISMATCH");
+      }
+      const lockStatus = await userStore.isAccountLocked(req.user);
+      if (lockStatus.isLocked) {
+        throw new AppError(
+          `Account temporarily locked due to multiple failed verification attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+          423,
+          "ACCOUNT_LOCKED"
+        );
+      }
+      const clientIp = req.ip || req.socket?.remoteAddress;
+      const userAgent = typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : void 0;
+      const hadExisting = Boolean(req.user.passcodeHash);
+      let verified = false;
+      if (currentPassword) {
+        verified = CryptoService.verifyPassword(currentPassword, req.user.passwordHash);
+        if (!verified) {
+          await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+          throw new AppError("Current password is incorrect.", 401, "INVALID_CREDENTIALS");
+        }
+      } else if (currentPasscode && req.user.passcodeHash) {
+        if (!CryptoService.isValidPasscode(currentPasscode)) {
+          throw new AppError("Current passcode must be 6 numeric digits.", 400, "INVALID_PASSCODE");
+        }
+        verified = CryptoService.verifyPassword(currentPasscode, req.user.passcodeHash);
+        if (!verified) {
+          await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+          throw new AppError("Current 6-digit passcode is incorrect.", 401, "INVALID_PASSCODE");
+        }
+      } else {
+        throw new AppError(
+          hadExisting ? "Please enter your current password or current 6-digit passcode to confirm this change." : "Please enter your current account password to set a 6-digit passcode.",
+          400,
+          "VERIFICATION_REQUIRED"
+        );
+      }
+      await userStore.setPasscode(req.user.id, newPasscode, hadExisting, clientIp, userAgent);
+      const updatedUser = await userStore.findById(req.user.id);
+      const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
+      res.json({
+        success: true,
+        message: hadExisting ? "Your 6-digit security passcode has been updated." : "Your 6-digit security passcode has been set.",
+        data: {
+          user: updatedUser ? userStore.toPublicProfile(updatedUser, hasBiometrics) : void 0
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+authRouter.post(
+  "/passcode/verify",
+  requireAuth,
+  passcodeVerifyRateLimiter,
+  async (req, res, next) => {
+    try {
+      setNoStore(res);
+      if (!req.user || !req.session) {
+        throw new AppError("Unauthorized.", 401, "UNAUTHORIZED");
+      }
+      const passcode = typeof req.body?.passcode === "string" ? req.body.passcode.trim() : "";
+      if (!CryptoService.isValidPasscode(passcode)) {
+        throw new AppError("Please enter your 6-digit numeric passcode.", 400, "INVALID_PASSCODE");
+      }
+      if (!req.user.passcodeHash) {
+        throw new AppError(
+          "No 6-digit passcode is configured on this account yet.",
+          400,
+          "PASSCODE_NOT_CONFIGURED"
+        );
+      }
+      const clientIp = req.ip || req.socket?.remoteAddress;
+      const userAgent = typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : void 0;
+      const lockStatus = await userStore.isAccountLocked(req.user);
+      if (lockStatus.isLocked) {
+        await userStore.revokeSession(req.session.id, req.user.id, clientIp, userAgent);
+        if (req.authTransport === "cookie" || extractSessionCookie(req)) {
+          clearSessionCookie(req, res);
+        }
+        throw new AppError(
+          `Account temporarily locked due to multiple failed attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+          423,
+          "ACCOUNT_LOCKED"
+        );
+      }
+      const isValid = CryptoService.verifyPassword(passcode, req.user.passcodeHash);
+      if (!isValid) {
+        await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+        await userStore.recordSecurityEvent(
+          "PASSCODE_UNLOCK_FAILURE",
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          { sessionId: req.session.id }
+        );
+        const refreshedUser = await userStore.findById(req.user.id);
+        const postFailLock = refreshedUser ? await userStore.isAccountLocked(refreshedUser) : { isLocked: false };
+        if (postFailLock.isLocked) {
+          await userStore.revokeSession(req.session.id, req.user.id, clientIp, userAgent);
+          if (req.authTransport === "cookie" || extractSessionCookie(req)) {
+            clearSessionCookie(req, res);
+          }
+          throw new AppError(
+            `Too many incorrect passcode attempts. Your session has been signed out for security. Please try again in ${postFailLock.remainingMinutes || 15} minutes.`,
+            423,
+            "ACCOUNT_LOCKED"
+          );
+        }
+        throw new AppError("Incorrect 6-digit passcode. Please try again.", 401, "INVALID_PASSCODE");
+      }
+      await userStore.recordSuccessfulLogin(req.user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        "PASSCODE_UNLOCK_SUCCESS",
+        req.user.id,
+        req.user.id,
+        clientIp,
+        userAgent,
+        { sessionId: req.session.id }
+      );
+      await userStore.recordSessionReauth(req.session.id, req.user.id, clientIp, userAgent);
+      res.json({
+        success: true,
+        message: "Session unlocked.",
+        data: {
+          unlockedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          method: "passcode"
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+authRouter.get("/profile", requireAuth, async (req, res, next) => {
+  try {
+    setNoStore(res);
+    const hasBiometrics = req.user ? await webauthnStore.hasUserCredentials(req.user.id) : false;
+    res.json({
+      success: true,
+      data: req.user ? userStore.toPublicProfile(req.user, hasBiometrics) : req.userProfile,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 authRouter.patch("/profile", requireAuth, async (req, res, next) => {
   try {
@@ -11041,10 +11755,11 @@ authRouter.patch("/profile", requireAuth, async (req, res, next) => {
       clientIp,
       userAgent
     );
+    const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
     res.json({
       success: true,
       message: "Profile updated successfully.",
-      data: updatedProfile,
+      data: updatedProfile ? { ...updatedProfile, hasBiometrics } : updatedProfile,
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     });
   } catch (error) {
@@ -11544,303 +12259,208 @@ authRouter.post(
 var import_express6 = require("express");
 var import_server = require("@simplewebauthn/server");
 
-// server/services/webauthnStore.ts
-var WEBAUTHN_CHALLENGE_TTL_MS = 5 * 60 * 1e3;
-var MAX_CREDENTIALS_PER_USER = 10;
-function toIso3(value) {
-  if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-function normalizeTransports(raw) {
-  if (!Array.isArray(raw)) return [];
-  const allowed = /* @__PURE__ */ new Set([
-    "ble",
-    "cable",
-    "hybrid",
-    "internal",
-    "nfc",
-    "smart-card",
-    "usb"
-  ]);
-  return raw.filter(
-    (item) => typeof item === "string" && allowed.has(item)
-  );
-}
-function mapCredentialRow(row) {
-  return {
-    id: row.id,
-    userId: row.user_id,
-    credentialId: row.credential_id,
-    publicKeyBase64Url: row.public_key,
-    counter: Number(row.counter) || 0,
-    deviceName: row.device_name,
-    authenticatorAttachment: row.authenticator_attachment || "platform",
-    credentialDeviceType: row.credential_device_type === "multiDevice" ? "multiDevice" : "singleDevice",
-    credentialBackedUp: Boolean(row.credential_backed_up),
-    transports: normalizeTransports(row.transports),
-    aaguid: row.aaguid || null,
-    lastUsedAt: toIso3(row.last_used_at),
-    createdAt: toIso3(row.created_at) || (/* @__PURE__ */ new Date()).toISOString(),
-    updatedAt: toIso3(row.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-function mapChallengeRow(row) {
-  return {
-    id: row.id,
-    userId: row.user_id,
-    purpose: row.purpose === "REGISTRATION" ? "REGISTRATION" : "AUTHENTICATION",
-    challenge: row.challenge,
-    rpId: row.rp_id,
-    expectedOrigin: row.expected_origin,
-    expiresAt: toIso3(row.expires_at) || (/* @__PURE__ */ new Date(0)).toISOString(),
-    createdAt: toIso3(row.created_at) || (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-function toPublicWebAuthnCredential(record) {
-  return {
-    id: record.id,
-    deviceName: record.deviceName,
-    authenticatorAttachment: record.authenticatorAttachment,
-    credentialDeviceType: record.credentialDeviceType,
-    credentialBackedUp: record.credentialBackedUp,
-    transports: record.transports,
-    lastUsedAt: record.lastUsedAt,
-    createdAt: record.createdAt
-  };
-}
-var WebAuthnStore = class {
+// server/services/transactionAuthService.ts
+var TRANSACTION_AUTH_TOKEN_TTL_MS = 2 * 60 * 1e3;
+var TransactionAuthService = class {
   constructor() {
-    this.memCredentials = /* @__PURE__ */ new Map();
-    // keyed by internal id
-    this.memChallenges = /* @__PURE__ */ new Map();
+    this.memTokens = /* @__PURE__ */ new Map();
   }
+  // keyed by tokenHash
   resetForTests() {
-    this.memCredentials.clear();
-    this.memChallenges.clear();
-  }
-  async listUserCredentials(userId) {
-    if (isDatabaseConfigured()) {
-      const result = await query(
-        `SELECT id, user_id, credential_id, public_key, counter, device_name,
-                authenticator_attachment, credential_device_type, credential_backed_up,
-                transports, aaguid, last_used_at, created_at, updated_at
-         FROM webauthn_credentials
-         WHERE user_id = $1
-         ORDER BY created_at DESC`,
-        [userId]
-      );
-      return result.rows.map(mapCredentialRow);
-    }
-    return Array.from(this.memCredentials.values()).filter((cred) => cred.userId === userId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }
-  async findByCredentialId(credentialId) {
-    if (isDatabaseConfigured()) {
-      const result = await query(
-        `SELECT id, user_id, credential_id, public_key, counter, device_name,
-                authenticator_attachment, credential_device_type, credential_backed_up,
-                transports, aaguid, last_used_at, created_at, updated_at
-         FROM webauthn_credentials
-         WHERE credential_id = $1
-         LIMIT 1`,
-        [credentialId]
-      );
-      return result.rows[0] ? mapCredentialRow(result.rows[0]) : null;
-    }
-    for (const cred of this.memCredentials.values()) {
-      if (cred.credentialId === credentialId) {
-        return cred;
-      }
-    }
-    return null;
-  }
-  async saveCredential(input) {
-    const id = CryptoService.generateId("wcred", 12);
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    const publicKeyBase64Url = Buffer.from(input.publicKey).toString("base64url");
-    const cleanTransports = normalizeTransports(input.transports);
-    if (isDatabaseConfigured()) {
-      const result = await query(
-        `INSERT INTO webauthn_credentials (
-          id, user_id, credential_id, public_key, counter, device_name,
-          authenticator_attachment, credential_device_type, credential_backed_up,
-          transports, aaguid, created_at, updated_at
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $12)
-        RETURNING id, user_id, credential_id, public_key, counter, device_name,
-                  authenticator_attachment, credential_device_type, credential_backed_up,
-                  transports, aaguid, last_used_at, created_at, updated_at`,
-        [
-          id,
-          input.userId,
-          input.credentialId,
-          publicKeyBase64Url,
-          input.counter,
-          input.deviceName,
-          input.authenticatorAttachment,
-          input.credentialDeviceType,
-          input.credentialBackedUp,
-          JSON.stringify(cleanTransports),
-          input.aaguid || null,
-          now
-        ]
-      );
-      return mapCredentialRow(result.rows[0]);
-    }
-    for (const existing of this.memCredentials.values()) {
-      if (existing.credentialId === input.credentialId) {
-        throw new Error("This biometric passkey is already registered.");
-      }
-    }
-    const record = {
-      id,
-      userId: input.userId,
-      credentialId: input.credentialId,
-      publicKeyBase64Url,
-      counter: input.counter,
-      deviceName: input.deviceName,
-      authenticatorAttachment: input.authenticatorAttachment,
-      credentialDeviceType: input.credentialDeviceType,
-      credentialBackedUp: input.credentialBackedUp,
-      transports: cleanTransports,
-      aaguid: input.aaguid || null,
-      lastUsedAt: null,
-      createdAt: now,
-      updatedAt: now
-    };
-    this.memCredentials.set(id, record);
-    return record;
-  }
-  async recordCredentialUsage(recordId, newCounter, credentialBackedUp) {
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    if (isDatabaseConfigured()) {
-      await query(
-        `UPDATE webauthn_credentials
-         SET counter = $2,
-             credential_backed_up = $3,
-             last_used_at = $4,
-             updated_at = $4
-         WHERE id = $1`,
-        [recordId, newCounter, credentialBackedUp, now]
-      );
-      return;
-    }
-    const existing = this.memCredentials.get(recordId);
-    if (existing) {
-      existing.counter = newCounter;
-      existing.credentialBackedUp = credentialBackedUp;
-      existing.lastUsedAt = now;
-      existing.updatedAt = now;
-    }
-  }
-  async renameCredential(userId, recordId, deviceName) {
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    if (isDatabaseConfigured()) {
-      const result = await query(
-        `UPDATE webauthn_credentials
-         SET device_name = $3, updated_at = $4
-         WHERE id = $1 AND user_id = $2
-         RETURNING id, user_id, credential_id, public_key, counter, device_name,
-                   authenticator_attachment, credential_device_type, credential_backed_up,
-                   transports, aaguid, last_used_at, created_at, updated_at`,
-        [recordId, userId, deviceName, now]
-      );
-      return result.rows[0] ? mapCredentialRow(result.rows[0]) : null;
-    }
-    const existing = this.memCredentials.get(recordId);
-    if (!existing || existing.userId !== userId) return null;
-    existing.deviceName = deviceName;
-    existing.updatedAt = now;
-    return existing;
-  }
-  async deleteCredential(userId, recordId) {
-    if (isDatabaseConfigured()) {
-      const result = await query(
-        `DELETE FROM webauthn_credentials
-         WHERE id = $1 AND user_id = $2
-         RETURNING id, user_id, credential_id, public_key, counter, device_name,
-                   authenticator_attachment, credential_device_type, credential_backed_up,
-                   transports, aaguid, last_used_at, created_at, updated_at`,
-        [recordId, userId]
-      );
-      return result.rows[0] ? mapCredentialRow(result.rows[0]) : null;
-    }
-    const existing = this.memCredentials.get(recordId);
-    if (!existing || existing.userId !== userId) return null;
-    this.memCredentials.delete(recordId);
-    return existing;
-  }
-  async createChallenge(input) {
-    const id = CryptoService.generateId("wchal", 16);
-    const now = Date.now();
-    const createdAt = new Date(now).toISOString();
-    const expiresAt = new Date(now + WEBAUTHN_CHALLENGE_TTL_MS).toISOString();
-    if (isDatabaseConfigured()) {
-      await query("DELETE FROM webauthn_challenges WHERE expires_at < NOW()");
-      const result = await query(
-        `INSERT INTO webauthn_challenges (id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at`,
-        [
-          id,
-          input.userId,
-          input.purpose,
-          input.challenge,
-          input.rpId,
-          input.expectedOrigin,
-          expiresAt,
-          createdAt
-        ]
-      );
-      return mapChallengeRow(result.rows[0]);
-    }
-    for (const [key, item] of this.memChallenges.entries()) {
-      if (new Date(item.expiresAt).getTime() <= now) {
-        this.memChallenges.delete(key);
-      }
-    }
-    const record = {
-      id,
-      userId: input.userId,
-      purpose: input.purpose,
-      challenge: input.challenge,
-      rpId: input.rpId,
-      expectedOrigin: input.expectedOrigin,
-      expiresAt,
-      createdAt
-    };
-    this.memChallenges.set(id, record);
-    return record;
+    this.memTokens.clear();
   }
   /**
-   * Atomically consumes a single-use challenge. Returns null if missing, wrong purpose,
-   * mismatched user (for registration), or expired.
+   * Issues a single-use, session-bound step-up authorization token after biometric verification.
    */
-  async consumeChallenge(challengeId, purpose, expectedUserId) {
-    if (!challengeId || typeof challengeId !== "string") return null;
+  async issueStepUpToken(input) {
+    const id = CryptoService.generateId("txauth", 12);
+    const rawToken = CryptoService.generateToken("txa");
+    const tokenHash = CryptoService.hashToken(rawToken);
+    const now = /* @__PURE__ */ new Date();
+    const createdAt = now.toISOString();
+    const expiresAt = new Date(now.getTime() + TRANSACTION_AUTH_TOKEN_TTL_MS).toISOString();
     if (isDatabaseConfigured()) {
-      const result = expectedUserId ? await query(
-        `DELETE FROM webauthn_challenges
-             WHERE id = $1 AND purpose = $2 AND user_id = $3 AND expires_at > NOW()
-             RETURNING id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at`,
-        [challengeId, purpose, expectedUserId]
-      ) : await query(
-        `DELETE FROM webauthn_challenges
-             WHERE id = $1 AND purpose = $2 AND expires_at > NOW()
-             RETURNING id, user_id, purpose, challenge, rp_id, expected_origin, expires_at, created_at`,
-        [challengeId, purpose]
+      await query(
+        `DELETE FROM transaction_auth_tokens
+          WHERE expires_at < NOW() OR (consumed_at IS NOT NULL AND consumed_at < NOW() - INTERVAL '1 hour')`
       );
-      return result.rows[0] ? mapChallengeRow(result.rows[0]) : null;
+      await query(
+        `INSERT INTO transaction_auth_tokens
+           (id, token_hash, user_id, session_id, purpose, auth_method, expires_at, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [id, tokenHash, input.userId, input.sessionId, input.purpose, input.authMethod, expiresAt, createdAt]
+      );
+    } else {
+      const nowMs = now.getTime();
+      for (const [hash, rec] of this.memTokens.entries()) {
+        if (new Date(rec.expiresAt).getTime() <= nowMs) {
+          this.memTokens.delete(hash);
+        }
+      }
+      this.memTokens.set(tokenHash, {
+        id,
+        tokenHash,
+        userId: input.userId,
+        sessionId: input.sessionId,
+        purpose: input.purpose,
+        authMethod: input.authMethod,
+        expiresAt,
+        consumedAt: null,
+        createdAt
+      });
     }
-    const record = this.memChallenges.get(challengeId);
-    if (!record) return null;
-    this.memChallenges.delete(challengeId);
-    if (record.purpose !== purpose) return null;
-    if (expectedUserId && record.userId !== expectedUserId) return null;
-    if (new Date(record.expiresAt).getTime() <= Date.now()) return null;
-    return record;
+    return {
+      token: rawToken,
+      expiresAt,
+      method: input.authMethod
+    };
+  }
+  /**
+   * Atomically verifies and consumes a single-use step-up authorization token.
+   */
+  async consumeStepUpToken(input) {
+    if (!input.rawToken || typeof input.rawToken !== "string") {
+      return { valid: false };
+    }
+    const tokenHash = CryptoService.hashToken(input.rawToken.trim());
+    if (isDatabaseConfigured()) {
+      const res = await query(
+        `UPDATE transaction_auth_tokens
+            SET consumed_at = NOW()
+          WHERE token_hash = $1
+            AND user_id = $2
+            AND session_id = $3
+            AND purpose = $4
+            AND consumed_at IS NULL
+            AND expires_at > NOW()
+         RETURNING auth_method`,
+        [tokenHash, input.userId, input.sessionId, input.purpose]
+      );
+      if (!res.rows[0]) {
+        return { valid: false };
+      }
+      const method = res.rows[0].auth_method === "WEBAUTHN" ? "WEBAUTHN" : "PASSCODE";
+      return { valid: true, authMethod: method };
+    }
+    const rec = this.memTokens.get(tokenHash);
+    if (!rec) {
+      return { valid: false };
+    }
+    if (rec.consumedAt !== null || rec.userId !== input.userId || rec.sessionId !== input.sessionId || rec.purpose !== input.purpose || new Date(rec.expiresAt).getTime() <= Date.now()) {
+      return { valid: false };
+    }
+    rec.consumedAt = (/* @__PURE__ */ new Date()).toISOString();
+    return { valid: true, authMethod: rec.authMethod };
+  }
+  /**
+   * Enforces server-side transaction authorization (Biometric step-up token OR 6-digit passcode)
+   * on outgoing funds transfers when the user has a passcode configured.
+   */
+  async enforceTransferAuthorization(req, context) {
+    const user = req.user;
+    const session = req.session;
+    if (!user || !session) {
+      throw new AppError("Authentication required.", 401, "UNAUTHORIZED");
+    }
+    const body = req.body || {};
+    const rawAuthToken = typeof body.authorizationToken === "string" ? body.authorizationToken.trim() : "";
+    const rawPasscode = typeof body.passcode === "string" ? body.passcode.trim() : "";
+    const clientIp = req.ip || req.socket?.remoteAddress;
+    const userAgent = typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : void 0;
+    if (rawAuthToken) {
+      const consumed = await this.consumeStepUpToken({
+        rawToken: rawAuthToken,
+        userId: user.id,
+        sessionId: session.id,
+        purpose: "TRANSACTION"
+      });
+      if (!consumed.valid) {
+        await userStore.recordSecurityEvent(
+          "TRANSACTION_AUTH_FAILURE",
+          user.id,
+          user.id,
+          clientIp,
+          userAgent,
+          { action: context.action, method: "WEBAUTHN", reason: "Invalid or expired authorization token" }
+        );
+        throw new AppError(
+          "Biometric transaction authorization expired or is invalid. Please authorize again.",
+          401,
+          "INVALID_AUTHORIZATION_TOKEN"
+        );
+      }
+      await userStore.recordSecurityEvent(
+        "TRANSACTION_AUTH_SUCCESS",
+        user.id,
+        user.id,
+        clientIp,
+        userAgent,
+        { action: context.action, method: consumed.authMethod }
+      );
+      return { method: consumed.authMethod };
+    }
+    if (!user.passcodeHash) {
+      if (rawPasscode) {
+        throw new AppError(
+          "No 6-digit passcode is configured on your account yet. Set up your passcode in Security settings first.",
+          400,
+          "PASSCODE_NOT_CONFIGURED"
+        );
+      }
+      return { method: "LEGACY_EXEMPT" };
+    }
+    const lockStatus = await userStore.isAccountLocked(user);
+    if (lockStatus.isLocked) {
+      throw new AppError(
+        `Account temporarily locked due to multiple failed verification attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+        423,
+        "ACCOUNT_LOCKED"
+      );
+    }
+    if (!rawPasscode) {
+      throw new AppError(
+        "Please authorize this transaction with your biometrics or 6-digit passcode.",
+        403,
+        "TRANSACTION_AUTH_REQUIRED"
+      );
+    }
+    if (!CryptoService.isValidPasscode(rawPasscode)) {
+      throw new AppError(
+        "Transaction passcode must be exactly 6 numeric digits.",
+        400,
+        "INVALID_PASSCODE_FORMAT"
+      );
+    }
+    const isValid = CryptoService.verifyPassword(rawPasscode, user.passcodeHash);
+    if (!isValid) {
+      await userStore.recordFailedLogin(user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        "TRANSACTION_AUTH_FAILURE",
+        user.id,
+        user.id,
+        clientIp,
+        userAgent,
+        { action: context.action, method: "PASSCODE", reason: "Incorrect 6-digit passcode" }
+      );
+      throw new AppError(
+        "Incorrect 6-digit passcode. Please check your passcode and try again.",
+        401,
+        "INVALID_PASSCODE"
+      );
+    }
+    await userStore.recordSuccessfulLogin(user, clientIp, userAgent);
+    await userStore.recordSecurityEvent(
+      "TRANSACTION_AUTH_SUCCESS",
+      user.id,
+      user.id,
+      clientIp,
+      userAgent,
+      { action: context.action, method: "PASSCODE" }
+    );
+    return { method: "PASSCODE" };
   }
 };
-var webauthnStore = new WebAuthnStore();
+var transactionAuthService = new TransactionAuthService();
 
 // server/types/notificationsStatements.ts
 var NotificationCategory = /* @__PURE__ */ ((NotificationCategory2) => {
@@ -15651,7 +16271,7 @@ webauthnRouter.post(
         authTransport,
         revokePreviousRawToken: previousCookieToken
       });
-      const publicProfile = userStore.toPublicProfile(user);
+      const publicProfile = userStore.toPublicProfile(user, true);
       if (isBrowser) {
         setSessionCookie(req, res, rawToken, session.expiresAt);
       }
@@ -15676,6 +16296,219 @@ webauthnRouter.post(
           },
           ...isBrowser ? { csrfToken: session.csrfToken } : {},
           authenticationMethod: "webauthn",
+          deviceName: credentialRecord.deviceName
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.post(
+  "/step-up/options",
+  requireAuth,
+  passcodeVerifyRateLimiter,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user) {
+        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+      }
+      const rawPurpose = typeof req.body?.purpose === "string" ? req.body.purpose.trim().toUpperCase() : "TRANSACTION";
+      const purpose = rawPurpose === "UNLOCK" ? "UNLOCK" : "TRANSACTION";
+      const creds = await webauthnStore.listUserCredentials(req.user.id);
+      if (creds.length === 0) {
+        throw new AppError(
+          "No biometric passkey is registered on your account yet. Please use your 6-digit passcode.",
+          400,
+          "WEBAUTHN_NOT_ENROLLED"
+        );
+      }
+      const ctx = resolveWebAuthnContext(req);
+      const options = await (0, import_server.generateAuthenticationOptions)({
+        rpID: ctx.rpID,
+        timeout: 6e4,
+        userVerification: "required",
+        allowCredentials: creds.map((cred) => ({
+          id: cred.credentialId,
+          transports: cred.transports
+        }))
+      });
+      const challengeRecord = await webauthnStore.createChallenge({
+        userId: req.user.id,
+        purpose: "STEP_UP",
+        challenge: options.challenge,
+        rpId: ctx.rpID,
+        expectedOrigin: ctx.expectedOrigin
+      });
+      res.json({
+        success: true,
+        data: {
+          challengeId: challengeRecord.id,
+          purpose,
+          options
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.post(
+  "/step-up/verify",
+  requireAuth,
+  passcodeVerifyRateLimiter,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user || !req.session) {
+        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+      }
+      const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId.trim() : "";
+      const response = req.body?.response;
+      const rawPurpose = typeof req.body?.purpose === "string" ? req.body.purpose.trim().toUpperCase() : "TRANSACTION";
+      const purpose = rawPurpose === "UNLOCK" ? "UNLOCK" : "TRANSACTION";
+      if (!challengeId || !response || typeof response !== "object" || typeof response.id !== "string") {
+        throw new AppError(
+          "A valid WebAuthn assertion and challengeId are required.",
+          400,
+          "WEBAUTHN_INVALID_PAYLOAD"
+        );
+      }
+      const lockStatus = await userStore.isAccountLocked(req.user);
+      if (lockStatus.isLocked) {
+        throw new AppError(
+          `Account temporarily locked due to multiple failed verification attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+          423,
+          "ACCOUNT_LOCKED"
+        );
+      }
+      const clientIp = req.ip || req.socket.remoteAddress;
+      const userAgent = req.headers["user-agent"];
+      const challengeRecord = await webauthnStore.consumeChallenge(
+        challengeId,
+        "STEP_UP",
+        req.user.id
+      );
+      if (!challengeRecord) {
+        await userStore.recordSecurityEvent(
+          "WEBAUTHN_STEP_UP_FAILURE",
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          { purpose, reason: "Challenge expired or already consumed" }
+        );
+        throw new AppError(
+          "Biometric verification challenge expired. Please try again.",
+          401,
+          "WEBAUTHN_CHALLENGE_EXPIRED"
+        );
+      }
+      const credentialRecord = await webauthnStore.findByCredentialId(response.id);
+      if (!credentialRecord || credentialRecord.userId !== req.user.id) {
+        await userStore.recordSecurityEvent(
+          "WEBAUTHN_STEP_UP_FAILURE",
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          { purpose, reason: "Credential does not belong to authenticated user" }
+        );
+        throw new AppError(
+          "Biometric credential does not match this account.",
+          401,
+          "WEBAUTHN_AUTH_FAILED"
+        );
+      }
+      const ctx = resolveWebAuthnContext(req);
+      let verification;
+      try {
+        verification = await (0, import_server.verifyAuthenticationResponse)({
+          response,
+          expectedChallenge: challengeRecord.challenge,
+          expectedOrigin: challengeRecord.expectedOrigin,
+          expectedRPID: challengeRecord.rpId,
+          requireUserVerification: true,
+          ...ctx.expectedTopOrigin ? { expectedTopOrigin: ctx.expectedTopOrigin } : {},
+          credential: {
+            id: credentialRecord.credentialId,
+            publicKey: new Uint8Array(Buffer.from(credentialRecord.publicKeyBase64Url, "base64url")),
+            counter: credentialRecord.counter,
+            transports: credentialRecord.transports
+          }
+        });
+      } catch (err) {
+        await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+        await userStore.recordSecurityEvent(
+          "WEBAUTHN_STEP_UP_FAILURE",
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          {
+            purpose,
+            credentialRecordId: credentialRecord.id,
+            reason: err instanceof Error ? err.message : "Signature verification failed"
+          }
+        );
+        throw new AppError(
+          "Biometric verification failed. Please try again or use your 6-digit passcode.",
+          401,
+          "WEBAUTHN_AUTH_FAILED"
+        );
+      }
+      if (!verification.verified) {
+        await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+        throw new AppError("Biometric verification failed.", 401, "WEBAUTHN_AUTH_FAILED");
+      }
+      await webauthnStore.recordCredentialUsage(
+        credentialRecord.id,
+        verification.authenticationInfo.newCounter,
+        verification.authenticationInfo.credentialBackedUp
+      );
+      await userStore.recordSuccessfulLogin(req.user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        "WEBAUTHN_STEP_UP_SUCCESS",
+        req.user.id,
+        req.user.id,
+        clientIp,
+        userAgent,
+        {
+          purpose,
+          credentialRecordId: credentialRecord.id,
+          deviceName: credentialRecord.deviceName
+        }
+      );
+      await userStore.recordSessionReauth(req.session.id, req.user.id, clientIp, userAgent);
+      if (purpose === "TRANSACTION") {
+        const issued = await transactionAuthService.issueStepUpToken({
+          userId: req.user.id,
+          sessionId: req.session.id,
+          purpose: "TRANSACTION",
+          authMethod: "WEBAUTHN"
+        });
+        res.json({
+          success: true,
+          message: "Biometric transaction authorization confirmed.",
+          data: {
+            authorizationToken: issued.token,
+            expiresAt: issued.expiresAt,
+            method: "webauthn",
+            deviceName: credentialRecord.deviceName
+          },
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        return;
+      }
+      res.json({
+        success: true,
+        message: "Session unlocked with biometrics.",
+        data: {
+          unlockedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          method: "webauthn",
           deviceName: credentialRecord.deviceName
         },
         timestamp: (/* @__PURE__ */ new Date()).toISOString()
@@ -16375,6 +17208,9 @@ walletRouter.post(
       const idempotencyKey = readIdempotencyKey(req);
       const saveBeneficiary = Boolean(body.saveBeneficiary);
       const beneficiaryNickname = typeof body.beneficiaryNickname === "string" ? body.beneficiaryNickname.trim() : void 0;
+      await transactionAuthService.enforceTransferAuthorization(req, {
+        action: "INTERNAL_TRANSFER"
+      });
       try {
         const result = await ledgerStore.transferP2P(req.user.id, {
           recipientAccountNumber,
@@ -20599,6 +21435,9 @@ paymentsRouter.post(
       const amountKobo = parseAmountToKobo(body, "amount");
       const narration = typeof body.narration === "string" ? body.narration.trim() : void 0;
       const idempotencyKey = readIdempotencyKey3(req);
+      await transactionAuthService.enforceTransferAuthorization(req, {
+        action: "EXTERNAL_PAYOUT"
+      });
       try {
         const result = await payoutStore.createPayoutRequest(req.user.id, {
           bankCode,
@@ -25413,7 +26252,7 @@ function buildDocumentContentSecurityPolicy(options) {
     isProduction ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
     "frame-src 'none'",
     "object-src 'none'",
-    "worker-src 'none'",
+    "worker-src 'self'",
     "media-src 'none'",
     "manifest-src 'self'",
     "base-uri 'self'",

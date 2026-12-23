@@ -440,3 +440,19 @@ export const adminStaffMutationRateLimiter = createDistributedRateLimiter({
   message: (retryAfterSeconds) =>
     `Too many staff management requests. Please wait ${retryAfterSeconds} seconds before retrying.`,
 });
+
+/**
+ * Protects 6-digit passcode unlock and transaction authorization checks against brute-force guessing.
+ */
+export const passcodeVerifyRateLimiter = createDistributedRateLimiter({
+  scope: 'auth:passcode-verify',
+  windowMs: 15 * 60 * 1000, // 15 mins
+  maxRequests: 10, // 10 attempts per 15 mins per user/IP
+  windowMsEnvVar: 'RATE_LIMIT_PASSCODE_VERIFY_WINDOW_MS',
+  maxRequestsEnvVar: 'RATE_LIMIT_PASSCODE_VERIFY_MAX',
+  keyGenerator: buildUserOrHashedIpSubject,
+  errorCode: 'RATE_LIMIT_EXCEEDED',
+  failureMode: 'fail-closed',
+  message: (retryAfterSeconds) =>
+    `Too many passcode verification attempts. Please wait ${retryAfterSeconds} seconds before trying again.`,
+});

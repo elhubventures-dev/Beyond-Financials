@@ -112,6 +112,13 @@ export class CryptoService {
   }
 
   /**
+   * Validates that a customer passcode is strictly 6 numeric digits (0-9).
+   */
+  public static isValidPasscode(passcode: unknown): passcode is string {
+    return typeof passcode === 'string' && /^\d{6}$/.test(passcode);
+  }
+
+  /**
    * Generates a cryptographically secure random identifier.
    */
   public static generateId(prefix: string = 'id', byteLength: number = 16): string {

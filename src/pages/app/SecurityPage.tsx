@@ -36,6 +36,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
 import { LoadingState } from '../../components/ui/LoadingState';
+import { PasscodeInput } from '../../components/ui/PasscodeInput';
 import { SecurityPostureOverview } from '../../components/app/security/SecurityPostureOverview';
 import { SecurityActivityLogCard } from '../../components/app/security/SecurityActivityLogCard';
 import { SecurityEvent, SessionInfo } from '../../types/auth';
@@ -48,6 +49,7 @@ export const SecurityPage: React.FC = () => {
   const {
     user,
     changePassword,
+    setOrChangePasscode,
     getSessions,
     revokeSession,
     revokeOtherSessions,
@@ -62,6 +64,16 @@ export const SecurityPage: React.FC = () => {
   // Email verification resend state
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
+
+  // 6-Digit Passcode state
+  const [passcodeVerifyMethod, setPasscodeVerifyMethod] = useState<'passcode' | 'password'>('password');
+  const [passcodeCurrentPassword, setPasscodeCurrentPassword] = useState('');
+  const [passcodeCurrentCode, setPasscodeCurrentCode] = useState('');
+  const [newPasscode, setNewPasscode] = useState('');
+  const [confirmNewPasscode, setConfirmNewPasscode] = useState('');
+  const [isSavingPasscode, setIsSavingPasscode] = useState(false);
+  const [passcodeSuccess, setPasscodeSuccess] = useState<string | null>(null);
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -144,6 +156,58 @@ export const SecurityPage: React.FC = () => {
       setVerificationMessage('Unable to request a verification email right now.');
     } finally {
       setIsResendingVerification(false);
+    }
+  };
+
+  const handlePasscodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasscodeSuccess(null);
+    setPasscodeError(null);
+
+    const hasExisting = Boolean(user?.hasPasscode);
+    if (!/^\d{6}$/.test(newPasscode)) {
+      setPasscodeError('New security passcode must be exactly 6 numeric digits.');
+      return;
+    }
+    if (newPasscode !== confirmNewPasscode) {
+      setPasscodeError('New passcodes do not match.');
+      return;
+    }
+
+    const useCurrentPasscode = hasExisting && passcodeVerifyMethod === 'passcode';
+    if (useCurrentPasscode && !/^\d{6}$/.test(passcodeCurrentCode)) {
+      setPasscodeError('Please enter your current 6-digit passcode.');
+      return;
+    }
+    if (!useCurrentPasscode && !passcodeCurrentPassword) {
+      setPasscodeError('Please enter your current account password to confirm.');
+      return;
+    }
+
+    setIsSavingPasscode(true);
+    try {
+      const res = await setOrChangePasscode({
+        ...(useCurrentPasscode
+          ? { currentPasscode: passcodeCurrentCode }
+          : { currentPassword: passcodeCurrentPassword }),
+        newPasscode,
+        confirmPasscode: confirmNewPasscode,
+      });
+
+      if (res.success) {
+        setPasscodeSuccess(res.message);
+        setPasscodeCurrentPassword('');
+        setPasscodeCurrentCode('');
+        setNewPasscode('');
+        setConfirmNewPasscode('');
+        loadData();
+      } else {
+        setPasscodeError(res.message);
+      }
+    } catch {
+      setPasscodeError('Unable to update your 6-digit passcode right now.');
+    } finally {
+      setIsSavingPasscode(false);
     }
   };
 
@@ -297,10 +361,150 @@ export const SecurityPage: React.FC = () => {
         {/* 1. WEBAUTHN BIOMETRIC AUTHENTICATION (PASSKEYS) */}
         <div id="security-passkeys" className="scroll-mt-6">
           <BiometricPasskeysSection
-            onCredentialsChanged={loadData}
+            onCredentialsChanged={() => {
+              loadData();
+              refreshSession();
+            }}
             onCredentialsLoaded={setPasskeyCount}
           />
         </div>
+
+        {/* 1b. 6-DIGIT SECURITY PASSCODE */}
+        <Card id="security-passcode" padding="lg" className="space-y-6 scroll-mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-[#0046AD] dark:text-blue-400 rounded-xl shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#001B40] dark:text-white">
+                  6-Digit Security Passcode
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Used for quick sign-in, unlocking your app after 5 minutes away, and authorizing outgoing fund transfers.
+                </p>
+              </div>
+            </div>
+            <Badge variant={user?.hasPasscode ? 'emerald' : 'amber'} size="sm" dot>
+              {user?.hasPasscode ? 'Active' : 'Not Configured'}
+            </Badge>
+          </div>
+
+          {passcodeSuccess && (
+            <AlertBanner
+              variant="success"
+              title="Passcode Saved"
+              onDismiss={() => setPasscodeSuccess(null)}
+            >
+              {passcodeSuccess}
+            </AlertBanner>
+          )}
+
+          {passcodeError && (
+            <AlertBanner
+              variant="error"
+              title="Passcode Update Failed"
+              onDismiss={() => setPasscodeError(null)}
+            >
+              {passcodeError}
+            </AlertBanner>
+          )}
+
+          <form onSubmit={handlePasscodeSubmit} noValidate className="space-y-5">
+            {user?.hasPasscode && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Verify identity with:
+                </span>
+                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#081020] border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setPasscodeVerifyMethod('passcode')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                      passcodeVerifyMethod === 'passcode'
+                        ? 'bg-white dark:bg-slate-800 text-[#001B40] dark:text-white shadow-2xs'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    Current Passcode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPasscodeVerifyMethod('password')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                      passcodeVerifyMethod === 'password'
+                        ? 'bg-white dark:bg-slate-800 text-[#001B40] dark:text-white shadow-2xs'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    Account Password
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {user?.hasPasscode && passcodeVerifyMethod === 'passcode' ? (
+              <PasscodeInput
+                idPrefix="security-current-passcode"
+                label="Current 6-Digit Passcode"
+                value={passcodeCurrentCode}
+                onChange={setPasscodeCurrentCode}
+                disabled={isSavingPasscode}
+              />
+            ) : (
+              <Input
+                id="security-passcode-current-password"
+                label="Current Account Password"
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="Confirm your account password"
+                leftAdornment={<Lock className="w-4 h-4" />}
+                value={passcodeCurrentPassword}
+                onChange={(e) => setPasscodeCurrentPassword(e.target.value)}
+              />
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <PasscodeInput
+                idPrefix="security-new-passcode"
+                label={user?.hasPasscode ? 'New 6-Digit Passcode' : 'Create 6-Digit Passcode'}
+                value={newPasscode}
+                onChange={setNewPasscode}
+                disabled={isSavingPasscode}
+              />
+
+              <PasscodeInput
+                idPrefix="security-confirm-passcode"
+                label="Confirm 6-Digit Passcode"
+                value={confirmNewPasscode}
+                onChange={setConfirmNewPasscode}
+                disabled={isSavingPasscode}
+                error={
+                  confirmNewPasscode.length === 6 && confirmNewPasscode !== newPasscode
+                    ? 'Passcodes do not match.'
+                    : null
+                }
+              />
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {user?.hasBiometrics
+                  ? 'Biometrics will be requested first on transfers and unlocks, with your 6-digit passcode as an alternative.'
+                  : 'Your 6-digit passcode will be requested before executing transfers and to unlock after 5 minutes away.'}
+              </p>
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                isLoading={isSavingPasscode}
+              >
+                {user?.hasPasscode ? 'Update 6-Digit Passcode' : 'Set 6-Digit Passcode'}
+              </Button>
+            </div>
+          </form>
+        </Card>
 
         {/* 2. PASSWORD ROTATION */}
         <Card padding="lg" className="space-y-6">

@@ -60,6 +60,8 @@ interface UserRow {
   timezone: string;
   locale: string;
   password_hash: string;
+  passcode_hash?: string | null;
+  passcode_updated_at?: Date | string | null;
   account_type?: string | null;
   status: string;
   roles: string[];
@@ -197,6 +199,8 @@ function mapUserRow(row: UserRow): UserEntity {
     timezone: row.timezone,
     locale: row.locale,
     passwordHash: row.password_hash,
+    passcodeHash: row.passcode_hash ?? null,
+    passcodeUpdatedAt: toIso(row.passcode_updated_at),
     accountType,
     status: row.status as UserStatus,
     roles,
@@ -499,6 +503,8 @@ export class UserStore {
       timezone: 'Africa/Lagos',
       locale: 'en',
       passwordHash: CryptoService.hashPassword('BeyondPass2026!'),
+      passcodeHash: CryptoService.hashPassword('246810'),
+      passcodeUpdatedAt: now,
       accountType: AccountType.CUSTOMER,
       status: UserStatus.ACTIVE,
       roles: customerRoles,
@@ -596,6 +602,7 @@ export class UserStore {
     email: string;
     phone: string;
     password: string;
+    passcode?: string;
     country?: string;
     countryCode?: string;
     timezone?: string;
@@ -613,6 +620,14 @@ export class UserStore {
     const passwordValidation = CryptoService.validatePasswordStrength(data.password);
     if (!passwordValidation.isValid) {
       throw new Error(passwordValidation.errors.join('. '));
+    }
+
+    let passcodeHash: string | null = null;
+    if (data.passcode !== undefined && data.passcode !== '') {
+      if (!CryptoService.isValidPasscode(data.passcode)) {
+        throw new Error('Passcode must be exactly 6 numeric digits.');
+      }
+      passcodeHash = CryptoService.hashPassword(data.passcode);
     }
 
     if (!data.termsAccepted) {
@@ -639,6 +654,8 @@ export class UserStore {
       timezone: data.timezone || 'Africa/Lagos',
       locale: data.locale || 'en',
       passwordHash,
+      passcodeHash,
+      passcodeUpdatedAt: passcodeHash ? nowIso : null,
       accountType: AccountType.CUSTOMER,
       status: UserStatus.ACTIVE,
       roles,
@@ -679,14 +696,14 @@ export class UserStore {
           await client.query(
             `INSERT INTO users (
                id, first_name, last_name, email, phone, country, country_code, timezone, locale,
-               password_hash, account_type, status, roles, permissions, failed_login_attempts, locked_until,
+               password_hash, passcode_hash, passcode_updated_at, account_type, status, roles, permissions, failed_login_attempts, locked_until,
                email_verified_at, phone_verified_at, last_login_at, last_password_change_at,
                terms_accepted_at, terms_version, created_at, updated_at
              ) VALUES (
                $1, $2, $3, $4, $5, $6, $7, $8, $9,
-               $10, $11, $12, $13::text[], $14::text[], $15, $16,
-               $17, $18, $19, $20,
-               $21, $22, $23, $24
+               $10, $11, $12, $13, $14, $15::text[], $16::text[], $17, $18,
+               $19, $20, $21, $22,
+               $23, $24, $25, $26
              )`,
             [
               newUser.id,
@@ -699,6 +716,8 @@ export class UserStore {
               newUser.timezone,
               newUser.locale,
               newUser.passwordHash,
+              newUser.passcodeHash ?? null,
+              newUser.passcodeUpdatedAt ?? null,
               newUser.accountType,
               newUser.status,
               newUser.roles,
@@ -4273,11 +4292,63 @@ export class UserStore {
     return { sessionsRevoked };
   }
 
+  /**
+   * Sets or rotates a user's 6-digit passcode (stored exclusively as a salted scrypt hash).
+   */
+  public async setPasscode(
+    userId: string,
+    newPasscode: string,
+    hadExistingPasscode: boolean,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<{ passcodeUpdatedAt: string }> {
+    if (!CryptoService.isValidPasscode(newPasscode)) {
+      throw new Error('Passcode must be exactly 6 numeric digits.');
+    }
+
+    const passcodeHash = CryptoService.hashPassword(newPasscode);
+    const nowIso = new Date().toISOString();
+
+    if (isDatabaseConfigured()) {
+      const res = await query(
+        `UPDATE users
+            SET passcode_hash = $2,
+                passcode_updated_at = $3,
+                updated_at = $3
+          WHERE id = $1`,
+        [userId, passcodeHash, nowIso]
+      );
+      if (!res.rowCount) {
+        throw new Error('User account not found.');
+      }
+    } else {
+      this.ensureMemorySeeded();
+      const user = this.users.get(userId);
+      if (!user) {
+        throw new Error('User account not found.');
+      }
+      user.passcodeHash = passcodeHash;
+      user.passcodeUpdatedAt = nowIso;
+      user.updatedAt = nowIso;
+    }
+
+    await this.recordSecurityEvent(
+      hadExistingPasscode ? 'PASSCODE_CHANGED' : 'PASSCODE_SET',
+      userId,
+      userId,
+      ipAddress,
+      userAgent,
+      {}
+    );
+
+    return { passcodeUpdatedAt: nowIso };
+  }
+
   // ==========================================
   // SERIALIZATION & SANITIZATION
   // ==========================================
 
-  public toPublicProfile(user: UserEntity): UserProfile {
+  public toPublicProfile(user: UserEntity, hasBiometrics?: boolean): UserProfile {
     return {
       id: user.id,
       firstName: user.firstName,
@@ -4294,6 +4365,8 @@ export class UserStore {
       permissions: user.permissions,
       emailVerified: Boolean(user.emailVerifiedAt),
       phoneVerified: Boolean(user.phoneVerifiedAt),
+      hasPasscode: Boolean(user.passcodeHash),
+      ...(hasBiometrics !== undefined ? { hasBiometrics } : {}),
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt,
     };

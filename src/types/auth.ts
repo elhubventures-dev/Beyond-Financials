@@ -77,6 +77,8 @@ export interface UserProfile {
   permissions: Permission[];
   emailVerified: boolean;
   phoneVerified: boolean;
+  hasPasscode?: boolean;
+  hasBiometrics?: boolean;
   lastLoginAt: string | null;
   createdAt: string;
 }

@@ -287,3 +287,80 @@ export async function performBiometricLogin(email?: string): Promise<{
     deviceName: verifyPayload.data.deviceName,
   };
 }
+
+export async function performBiometricStepUp(
+  purpose: 'TRANSACTION' | 'UNLOCK'
+): Promise<{
+  authorizationToken?: string;
+  expiresAt?: string;
+  unlockedAt?: string;
+  deviceName?: string;
+  message: string;
+}> {
+  if (!browserSupportsWebAuthn()) {
+    throw new Error('This browser does not support biometric verification.');
+  }
+
+  // Step 1: Request single-use step-up challenge bound to authenticated user
+  const optRes = await apiFetch('/api/auth/webauthn/step-up/options', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ purpose }),
+  });
+
+  const optPayload = await optRes.json().catch(() => null);
+  if (!optRes.ok || !optPayload?.success || !optPayload.data?.options) {
+    throw new Error(
+      optPayload?.message || 'Unable to start biometric verification. Use your 6-digit passcode instead.'
+    );
+  }
+
+  // Step 2: Prompt OS biometric sensor (Face ID, Touch ID, Windows Hello, Android Biometrics)
+  let assertionResponse;
+  try {
+    assertionResponse = await startAuthentication({
+      optionsJSON: optPayload.data.options,
+    });
+  } catch (err) {
+    throw new Error(formatWebAuthnError(err));
+  }
+
+  // Step 3: Verify cryptographic signature & receive single-use transaction token or unlock proof
+  const verifyRes = await apiFetch('/api/auth/webauthn/step-up/verify', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      challengeId: optPayload.data.challengeId,
+      purpose,
+      response: assertionResponse,
+    }),
+  });
+
+  const verifyPayload = await verifyRes.json().catch(() => null);
+  if (!verifyRes.ok || !verifyPayload?.success || !verifyPayload.data) {
+    throw new Error(
+      verifyPayload?.message || 'Biometric verification failed. Please try again or use your 6-digit passcode.'
+    );
+  }
+
+  return {
+    authorizationToken:
+      typeof verifyPayload.data.authorizationToken === 'string'
+        ? verifyPayload.data.authorizationToken
+        : undefined,
+    expiresAt:
+      typeof verifyPayload.data.expiresAt === 'string' ? verifyPayload.data.expiresAt : undefined,
+    unlockedAt:
+      typeof verifyPayload.data.unlockedAt === 'string' ? verifyPayload.data.unlockedAt : undefined,
+    deviceName:
+      typeof verifyPayload.data.deviceName === 'string' ? verifyPayload.data.deviceName : undefined,
+    message: verifyPayload.message || 'Biometric verification confirmed.',
+  };
+}
+

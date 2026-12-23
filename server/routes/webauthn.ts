@@ -23,7 +23,11 @@ import {
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import { requireAuth } from '../middleware/auth';
-import { loginRateLimiter, webauthnRegisterRateLimiter } from '../middleware/authRateLimit';
+import {
+  loginRateLimiter,
+  passcodeVerifyRateLimiter,
+  webauthnRegisterRateLimiter,
+} from '../middleware/authRateLimit';
 import { AppError } from '../middleware/errorHandler';
 import { CryptoService } from '../services/cryptoService';
 import { userStore } from '../services/userStore';
@@ -32,6 +36,7 @@ import {
   toPublicWebAuthnCredential,
   webauthnStore,
 } from '../services/webauthnStore';
+import { transactionAuthService } from '../services/transactionAuthService';
 import { customerNotificationStore } from '../services/customerNotificationStore';
 import { NotificationCategory, NotificationSeverity } from '../types/notificationsStatements';
 import { AuthTransport, UserStatus } from '../types/auth';
@@ -716,7 +721,7 @@ webauthnRouter.post(
         authTransport,
         revokePreviousRawToken: previousCookieToken,
       });
-      const publicProfile = userStore.toPublicProfile(user);
+      const publicProfile = userStore.toPublicProfile(user, true);
 
       if (isBrowser) {
         setSessionCookie(req, res, rawToken, session.expiresAt);
@@ -745,6 +750,246 @@ webauthnRouter.post(
               },
           ...(isBrowser ? { csrfToken: session.csrfToken } : {}),
           authenticationMethod: 'webauthn',
+          deviceName: credentialRecord.deviceName,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ==========================================
+// 7. BIOMETRIC STEP-UP OPTIONS (TRANSACTION AUTH / SESSION UNLOCK)
+// ==========================================
+webauthnRouter.post(
+  '/step-up/options',
+  requireAuth,
+  passcodeVerifyRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user) {
+        throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
+      }
+
+      const rawPurpose =
+        typeof req.body?.purpose === 'string' ? req.body.purpose.trim().toUpperCase() : 'TRANSACTION';
+      const purpose: 'TRANSACTION' | 'UNLOCK' = rawPurpose === 'UNLOCK' ? 'UNLOCK' : 'TRANSACTION';
+
+      const creds = await webauthnStore.listUserCredentials(req.user.id);
+      if (creds.length === 0) {
+        throw new AppError(
+          'No biometric passkey is registered on your account yet. Please use your 6-digit passcode.',
+          400,
+          'WEBAUTHN_NOT_ENROLLED'
+        );
+      }
+
+      const ctx = resolveWebAuthnContext(req);
+      const options = await generateAuthenticationOptions({
+        rpID: ctx.rpID,
+        timeout: 60_000,
+        userVerification: 'required',
+        allowCredentials: creds.map((cred) => ({
+          id: cred.credentialId,
+          transports: cred.transports,
+        })),
+      });
+
+      const challengeRecord = await webauthnStore.createChallenge({
+        userId: req.user.id,
+        purpose: 'STEP_UP',
+        challenge: options.challenge,
+        rpId: ctx.rpID,
+        expectedOrigin: ctx.expectedOrigin,
+      });
+
+      res.json({
+        success: true,
+        data: {
+          challengeId: challengeRecord.id,
+          purpose,
+          options,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// ==========================================
+// 8. BIOMETRIC STEP-UP VERIFY (ISSUE TX TOKEN OR UNLOCK SESSION)
+// ==========================================
+webauthnRouter.post(
+  '/step-up/verify',
+  requireAuth,
+  passcodeVerifyRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user || !req.session) {
+        throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
+      }
+
+      const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+      const response = req.body?.response as AuthenticationResponseJSON | undefined;
+      const rawPurpose =
+        typeof req.body?.purpose === 'string' ? req.body.purpose.trim().toUpperCase() : 'TRANSACTION';
+      const purpose: 'TRANSACTION' | 'UNLOCK' = rawPurpose === 'UNLOCK' ? 'UNLOCK' : 'TRANSACTION';
+
+      if (!challengeId || !response || typeof response !== 'object' || typeof response.id !== 'string') {
+        throw new AppError(
+          'A valid WebAuthn assertion and challengeId are required.',
+          400,
+          'WEBAUTHN_INVALID_PAYLOAD'
+        );
+      }
+
+      const lockStatus = await userStore.isAccountLocked(req.user);
+      if (lockStatus.isLocked) {
+        throw new AppError(
+          `Account temporarily locked due to multiple failed verification attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+          423,
+          'ACCOUNT_LOCKED'
+        );
+      }
+
+      const clientIp = req.ip || req.socket.remoteAddress;
+      const userAgent = req.headers['user-agent'];
+
+      const challengeRecord = await webauthnStore.consumeChallenge(
+        challengeId,
+        'STEP_UP',
+        req.user.id
+      );
+      if (!challengeRecord) {
+        await userStore.recordSecurityEvent(
+          'WEBAUTHN_STEP_UP_FAILURE',
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          { purpose, reason: 'Challenge expired or already consumed' }
+        );
+        throw new AppError(
+          'Biometric verification challenge expired. Please try again.',
+          401,
+          'WEBAUTHN_CHALLENGE_EXPIRED'
+        );
+      }
+
+      const credentialRecord = await webauthnStore.findByCredentialId(response.id);
+      if (!credentialRecord || credentialRecord.userId !== req.user.id) {
+        await userStore.recordSecurityEvent(
+          'WEBAUTHN_STEP_UP_FAILURE',
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          { purpose, reason: 'Credential does not belong to authenticated user' }
+        );
+        throw new AppError(
+          'Biometric credential does not match this account.',
+          401,
+          'WEBAUTHN_AUTH_FAILED'
+        );
+      }
+
+      const ctx = resolveWebAuthnContext(req);
+      let verification;
+      try {
+        verification = await verifyAuthenticationResponse({
+          response,
+          expectedChallenge: challengeRecord.challenge,
+          expectedOrigin: challengeRecord.expectedOrigin,
+          expectedRPID: challengeRecord.rpId,
+          requireUserVerification: true,
+          ...(ctx.expectedTopOrigin ? { expectedTopOrigin: ctx.expectedTopOrigin } : {}),
+          credential: {
+            id: credentialRecord.credentialId,
+            publicKey: new Uint8Array(Buffer.from(credentialRecord.publicKeyBase64Url, 'base64url')),
+            counter: credentialRecord.counter,
+            transports: credentialRecord.transports,
+          },
+        });
+      } catch (err) {
+        await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+        await userStore.recordSecurityEvent(
+          'WEBAUTHN_STEP_UP_FAILURE',
+          req.user.id,
+          req.user.id,
+          clientIp,
+          userAgent,
+          {
+            purpose,
+            credentialRecordId: credentialRecord.id,
+            reason: err instanceof Error ? err.message : 'Signature verification failed',
+          }
+        );
+        throw new AppError(
+          'Biometric verification failed. Please try again or use your 6-digit passcode.',
+          401,
+          'WEBAUTHN_AUTH_FAILED'
+        );
+      }
+
+      if (!verification.verified) {
+        await userStore.recordFailedLogin(req.user, clientIp, userAgent);
+        throw new AppError('Biometric verification failed.', 401, 'WEBAUTHN_AUTH_FAILED');
+      }
+
+      await webauthnStore.recordCredentialUsage(
+        credentialRecord.id,
+        verification.authenticationInfo.newCounter,
+        verification.authenticationInfo.credentialBackedUp
+      );
+      await userStore.recordSuccessfulLogin(req.user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        'WEBAUTHN_STEP_UP_SUCCESS',
+        req.user.id,
+        req.user.id,
+        clientIp,
+        userAgent,
+        {
+          purpose,
+          credentialRecordId: credentialRecord.id,
+          deviceName: credentialRecord.deviceName,
+        }
+      );
+      await userStore.recordSessionReauth(req.session.id, req.user.id, clientIp, userAgent);
+
+      if (purpose === 'TRANSACTION') {
+        const issued = await transactionAuthService.issueStepUpToken({
+          userId: req.user.id,
+          sessionId: req.session.id,
+          purpose: 'TRANSACTION',
+          authMethod: 'WEBAUTHN',
+        });
+
+        res.json({
+          success: true,
+          message: 'Biometric transaction authorization confirmed.',
+          data: {
+            authorizationToken: issued.token,
+            expiresAt: issued.expiresAt,
+            method: 'webauthn',
+            deviceName: credentialRecord.deviceName,
+          },
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      res.json({
+        success: true,
+        message: 'Session unlocked with biometrics.',
+        data: {
+          unlockedAt: new Date().toISOString(),
+          method: 'webauthn',
           deviceName: credentialRecord.deviceName,
         },
         timestamp: new Date().toISOString(),

@@ -24,6 +24,7 @@ import {
 import { NotificationCategory, NotificationSeverity } from '../types/notificationsStatements';
 import { createDistributedRateLimiter } from '../middleware/authRateLimit';
 import { buildUserOrHashedIpSubject } from '../services/rateLimitStore';
+import { transactionAuthService } from '../services/transactionAuthService';
 
 export const walletRouter = Router();
 
@@ -242,6 +243,11 @@ walletRouter.post(
       const saveBeneficiary = Boolean(body.saveBeneficiary);
       const beneficiaryNickname =
         typeof body.beneficiaryNickname === 'string' ? body.beneficiaryNickname.trim() : undefined;
+
+      // Final step server-side authorization: Biometric step-up token or 6-digit passcode
+      await transactionAuthService.enforceTransferAuthorization(req, {
+        action: 'INTERNAL_TRANSFER',
+      });
 
       try {
         const result = await ledgerStore.transferP2P(req.user!.id, {

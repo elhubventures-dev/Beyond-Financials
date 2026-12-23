@@ -4,7 +4,7 @@
 
 import type { AuthenticatorTransport, CredentialDeviceType } from '@simplewebauthn/server';
 
-export type WebAuthnChallengePurpose = 'REGISTRATION' | 'AUTHENTICATION';
+export type WebAuthnChallengePurpose = 'REGISTRATION' | 'AUTHENTICATION' | 'STEP_UP';
 
 export type WebAuthnAttachmentPreference = 'platform' | 'any';
 

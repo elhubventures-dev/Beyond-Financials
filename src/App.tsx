@@ -11,6 +11,7 @@ import { useRouter } from './router/Router';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
+import { AppLockOverlay } from './components/app/AppLockOverlay';
 
 // Public Pages
 import { HomePage } from './pages/HomePage';
@@ -85,25 +86,33 @@ export default function App() {
     if (cleanPath === '/admin/setup') {
       return <AdminSetupPage />;
     }
-    if (cleanPath === '/admin/kyc') {
-      return <AdminKycPage />;
-    }
-    if (cleanPath === '/admin/wealth') {
-      return <AdminKycPage initialTab="wealth" />;
-    }
-    if (cleanPath === '/admin/ledger') {
-      return <AdminLedgerPage />;
-    }
-    if (cleanPath === '/admin/loans') {
-      return <AdminLoansPage />;
-    }
-    if (cleanPath === '/admin/leads') {
-      return <AdminLeadsPage />;
-    }
-    if (cleanPath === '/admin/staff') {
-      return <AdminStaffPage />;
-    }
-    return <AdminOverviewPage />;
+    const renderAdminRoute = () => {
+      if (cleanPath === '/admin/kyc') {
+        return <AdminKycPage />;
+      }
+      if (cleanPath === '/admin/wealth') {
+        return <AdminKycPage initialTab="wealth" />;
+      }
+      if (cleanPath === '/admin/ledger') {
+        return <AdminLedgerPage />;
+      }
+      if (cleanPath === '/admin/loans') {
+        return <AdminLoansPage />;
+      }
+      if (cleanPath === '/admin/leads') {
+        return <AdminLeadsPage />;
+      }
+      if (cleanPath === '/admin/staff') {
+        return <AdminStaffPage />;
+      }
+      return <AdminOverviewPage />;
+    };
+    return (
+      <>
+        {renderAdminRoute()}
+        <AppLockOverlay />
+      </>
+    );
   }
 
   // If on authenticated app route, render AppShell view without public header/footer
@@ -142,6 +151,7 @@ export default function App() {
     return (
       <>
         {renderAppRoute()}
+        <AppLockOverlay />
         <OfflineIndicator />
       </>
     );
