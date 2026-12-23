@@ -268,10 +268,50 @@ test('Step 7: Live Notifications, Email Receipts, Preferences, Reconciled Wallet
       bobNotifs.json.data.notifications.some((n: any) => String(n.title).includes('Transfer Received')),
       'Expected Bob to receive live P2P credit notification'
     );
-    assert.ok(
-      sentEmails.some((e) => e.to === bob.email && e.subject.includes('Transfer Received')),
-      'Expected Bob to receive transactional credit receipt email'
+    const bobCreditEmail = sentEmails.find(
+      (e) => e.to === bob.email && e.subject.includes('Transfer Received')
     );
+    assert.ok(bobCreditEmail, 'Expected Bob to receive transactional credit receipt email');
+    assert.match(
+      bobCreditEmail.text,
+      /Available Balance: ₦15,000\.00/,
+      'Expected Bob credit email to include post-transaction available balance'
+    );
+    assert.match(
+      bobCreditEmail.html,
+      /<strong>Available Balance:<\/strong> ₦15,000\.00/
+    );
+
+    const aliceFundEmail = sentEmails.find(
+      (e) => e.to === alice.email && e.subject.includes('Wallet Settlement Credit Posted')
+    );
+    assert.ok(aliceFundEmail, 'Expected Alice settlement credit email');
+    assert.match(aliceFundEmail.text, /Available Balance: ₦100,000\.00/);
+
+    const aliceDebitEmail = sentEmails.find(
+      (e) => e.to === alice.email && e.subject.includes('Transfer Sent')
+    );
+    assert.ok(aliceDebitEmail, 'Expected Alice P2P debit email');
+    assert.match(aliceDebitEmail.text, /Available Balance: ₦85,000\.00/);
+    assert.match(aliceDebitEmail.html, /<strong>Available Balance:<\/strong> ₦85,000\.00/);
+
+    assert.match(
+      elecEmail.text,
+      /Available Balance: ₦79,900\.00/,
+      'Expected Alice electricity debit email to include post-transaction available balance'
+    );
+
+    const aliceLoanCreditEmail = sentEmails.find(
+      (e) => e.to === alice.email && e.subject.includes('Loan Approved & Disbursed')
+    );
+    assert.ok(aliceLoanCreditEmail, 'Expected Alice loan disbursement credit email');
+    assert.match(aliceLoanCreditEmail.text, /Available Balance: ₦/);
+
+    const aliceLoanRepayEmail = sentEmails.find(
+      (e) => e.to === alice.email && e.subject.includes('Loan Repayment Posted')
+    );
+    assert.ok(aliceLoanRepayEmail, 'Expected Alice loan repayment debit email');
+    assert.match(aliceLoanRepayEmail.text, /Available Balance: ₦/);
 
     // 9. IDOR protection: Bob cannot mark Alice's notification as read
     const firstAliceNotifId = aliceNotifs.json.data.notifications[0].id as string;

@@ -268,6 +268,7 @@ walletRouter.post(
             email: {
               kind: 'receipt',
               amountKobo,
+              availableBalanceKobo: overview.availableBalanceKobo,
               directionLabel: 'Wallet Debit (P2P Transfer)',
               counterparty: `${result.recipientAccountName} (${result.recipientAccountNumber})`,
               idempotencyKey: `p2p-debit:${result.transaction.id}`,
@@ -288,6 +289,7 @@ walletRouter.post(
               email: {
                 kind: 'receipt',
                 amountKobo,
+                availableBalanceKobo: Math.max(0, recipientAccount.balanceKobo - recipientAccount.holdKobo),
                 directionLabel: 'Wallet Credit (P2P Transfer)',
                 counterparty: senderName,
                 idempotencyKey: `p2p-credit:${result.transaction.id}`,

@@ -8106,6 +8106,7 @@ function renderTransactionReceiptEmail(input) {
   const lines = [
     `<strong>Reference:</strong> ${escapeHtml(input.reference)}`,
     `<strong>Amount:</strong> ${escapeHtml(input.amountFormatted)}`,
+    ...input.availableBalanceFormatted ? [`<strong>Available Balance:</strong> ${escapeHtml(input.availableBalanceFormatted)}`] : [],
     ...input.directionLabel ? [`<strong>Type:</strong> ${escapeHtml(input.directionLabel)}`] : [],
     ...input.counterparty ? [`<strong>Details:</strong> ${escapeHtml(input.counterparty)}`] : [],
     ...input.token ? [`<strong>Prepaid Token:</strong> ${escapeHtml(input.token)}`] : [],
@@ -8136,6 +8137,7 @@ function renderAccountAlertEmail(input) {
   const name = escapeHtml(escapeText(input.firstName).slice(0, 80));
   const lines = [
     `<strong>Status:</strong> ${escapeHtml(input.statusLabel)}`,
+    ...input.availableBalanceFormatted ? [`<strong>Available Balance:</strong> ${escapeHtml(input.availableBalanceFormatted)}`] : [],
     ...input.reference ? [`<strong>Reference:</strong> ${escapeHtml(input.reference)}`] : [],
     `<strong>Recorded At (UTC):</strong> ${escapeHtml(input.occurredAt)}`
   ];
@@ -11853,941 +11855,8 @@ var NotificationCategory = /* @__PURE__ */ ((NotificationCategory2) => {
   return NotificationCategory2;
 })(NotificationCategory || {});
 
-// server/services/customerNotificationStore.ts
-function toIso4(value) {
-  return value instanceof Date ? value.toISOString() : String(value);
-}
-function toIsoOrNull(value) {
-  if (!value) return null;
-  return toIso4(value);
-}
-function sanitizeActionUrl(url) {
-  if (!url || typeof url !== "string") return null;
-  const trimmed = url.trim();
-  if (!/^\/app(\/[a-z0-9-]+)*(\?[a-zA-Z0-9_=&-]+)?$/i.test(trimmed)) {
-    return null;
-  }
-  return trimmed;
-}
-function formatNairaFromKobo(kobo) {
-  const naira = kobo / 100;
-  return `\u20A6${naira.toLocaleString("en-NG", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  })}`;
-}
-function mapNotificationRow(row) {
-  return {
-    id: row.id,
-    userId: row.user_id,
-    category: row.category,
-    severity: row.severity,
-    title: row.title,
-    message: row.message,
-    actionUrl: row.action_url,
-    reference: row.reference,
-    metadata: row.metadata || {},
-    isRead: Boolean(row.is_read),
-    readAt: toIsoOrNull(row.read_at),
-    emailStatus: row.email_status,
-    createdAt: toIso4(row.created_at)
-  };
-}
-function defaultPreferences(userId) {
-  return {
-    userId,
-    emailWalletAlerts: true,
-    emailLoanAlerts: true,
-    emailBillReceipts: true,
-    emailInvestmentAlerts: true,
-    emailKycSecurityAlerts: true,
-    inAppEnabled: true,
-    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-function mapPreferenceRow(row) {
-  return {
-    userId: row.user_id,
-    emailWalletAlerts: Boolean(row.email_wallet_alerts),
-    emailLoanAlerts: Boolean(row.email_loan_alerts),
-    emailBillReceipts: Boolean(row.email_bill_receipts),
-    emailInvestmentAlerts: Boolean(row.email_investment_alerts),
-    emailKycSecurityAlerts: Boolean(row.email_kyc_security_alerts),
-    inAppEnabled: Boolean(row.in_app_enabled),
-    updatedAt: toIso4(row.updated_at)
-  };
-}
-var CustomerNotificationStoreService = class {
-  constructor() {
-    this.memNotifications = /* @__PURE__ */ new Map();
-    this.memPreferences = /* @__PURE__ */ new Map();
-  }
-  async getPreferences(userId) {
-    if (isDatabaseConfigured()) {
-      const res = await query(
-        "SELECT * FROM customer_notification_preferences WHERE user_id = $1 LIMIT 1",
-        [userId]
-      );
-      if (res.rows[0]) {
-        return mapPreferenceRow(res.rows[0]);
-      }
-      const defaults = defaultPreferences(userId);
-      await query(
-        `INSERT INTO customer_notification_preferences
-           (user_id, email_wallet_alerts, email_loan_alerts, email_bill_receipts, email_investment_alerts, email_kyc_security_alerts, in_app_enabled, updated_at)
-         VALUES ($1, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, $2)
-         ON CONFLICT (user_id) DO NOTHING`,
-        [userId, defaults.updatedAt]
-      );
-      return defaults;
-    }
-    let existing = this.memPreferences.get(userId);
-    if (!existing) {
-      existing = defaultPreferences(userId);
-      this.memPreferences.set(userId, existing);
-    }
-    return { ...existing };
-  }
-  async updatePreferences(userId, patch) {
-    const current = await this.getPreferences(userId);
-    const updated = {
-      userId,
-      emailWalletAlerts: typeof patch.emailWalletAlerts === "boolean" ? patch.emailWalletAlerts : current.emailWalletAlerts,
-      emailLoanAlerts: typeof patch.emailLoanAlerts === "boolean" ? patch.emailLoanAlerts : current.emailLoanAlerts,
-      emailBillReceipts: typeof patch.emailBillReceipts === "boolean" ? patch.emailBillReceipts : current.emailBillReceipts,
-      emailInvestmentAlerts: typeof patch.emailInvestmentAlerts === "boolean" ? patch.emailInvestmentAlerts : current.emailInvestmentAlerts,
-      emailKycSecurityAlerts: typeof patch.emailKycSecurityAlerts === "boolean" ? patch.emailKycSecurityAlerts : current.emailKycSecurityAlerts,
-      inAppEnabled: typeof patch.inAppEnabled === "boolean" ? patch.inAppEnabled : current.inAppEnabled,
-      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-    };
-    if (isDatabaseConfigured()) {
-      await query(
-        `INSERT INTO customer_notification_preferences
-           (user_id, email_wallet_alerts, email_loan_alerts, email_bill_receipts, email_investment_alerts, email_kyc_security_alerts, in_app_enabled, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT (user_id) DO UPDATE SET
-           email_wallet_alerts = EXCLUDED.email_wallet_alerts,
-           email_loan_alerts = EXCLUDED.email_loan_alerts,
-           email_bill_receipts = EXCLUDED.email_bill_receipts,
-           email_investment_alerts = EXCLUDED.email_investment_alerts,
-           email_kyc_security_alerts = EXCLUDED.email_kyc_security_alerts,
-           in_app_enabled = EXCLUDED.in_app_enabled,
-           updated_at = EXCLUDED.updated_at`,
-        [
-          updated.userId,
-          updated.emailWalletAlerts,
-          updated.emailLoanAlerts,
-          updated.emailBillReceipts,
-          updated.emailInvestmentAlerts,
-          updated.emailKycSecurityAlerts,
-          updated.inAppEnabled,
-          updated.updatedAt
-        ]
-      );
-      return updated;
-    }
-    this.memPreferences.set(userId, updated);
-    return { ...updated };
-  }
-  shouldSendEmailForCategory(category, prefs) {
-    switch (category) {
-      case "WALLET" /* WALLET */:
-      case "SAVINGS" /* SAVINGS */:
-        return prefs.emailWalletAlerts;
-      case "LOANS" /* LOANS */:
-        return prefs.emailLoanAlerts;
-      case "BILLS" /* BILLS */:
-        return prefs.emailBillReceipts;
-      case "INVESTMENTS" /* INVESTMENTS */:
-        return prefs.emailInvestmentAlerts;
-      case "KYC" /* KYC */:
-      case "SECURITY" /* SECURITY */:
-        return prefs.emailKycSecurityAlerts;
-      default:
-        return true;
-    }
-  }
-  /**
-   * Persists an in-app notification and optionally dispatches a transactional email receipt/alert.
-   * Never throws to financial callers so core ledger transactions are never disrupted.
-   */
-  async dispatch(input) {
-    try {
-      const prefs = await this.getPreferences(input.userId);
-      const safeActionUrl = sanitizeActionUrl(input.actionUrl);
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      let emailStatus = null;
-      if (input.email && this.shouldSendEmailForCategory(input.category, prefs)) {
-        const user = await userStore.findById(input.userId);
-        if (user && user.email) {
-          if (input.email.kind === "receipt") {
-            emailStatus = await notifyTransactionReceipt({
-              email: user.email,
-              firstName: user.firstName,
-              heading: input.title,
-              summary: input.message,
-              reference: input.reference || "N/A",
-              amountFormatted: formatNairaFromKobo(input.email.amountKobo),
-              directionLabel: input.email.directionLabel,
-              counterparty: input.email.counterparty,
-              token: input.email.token,
-              occurredAt: now,
-              actionPath: safeActionUrl || "/app/statements",
-              idempotencyKey: input.email.idempotencyKey
-            });
-          } else {
-            emailStatus = await notifyAccountAlert({
-              email: user.email,
-              firstName: user.firstName,
-              heading: input.title,
-              summary: input.message,
-              reference: input.reference,
-              statusLabel: input.email.statusLabel,
-              occurredAt: now,
-              actionPath: safeActionUrl || "/app",
-              idempotencyKey: input.email.idempotencyKey
-            });
-          }
-        }
-      }
-      const mustDeliverInApp = prefs.inAppEnabled || input.category === "SECURITY" /* SECURITY */ || input.category === "KYC" /* KYC */;
-      if (!mustDeliverInApp) {
-        return null;
-      }
-      const record = {
-        id: CryptoService.generateId("ntf", 10),
-        userId: input.userId,
-        category: input.category,
-        severity: input.severity || "INFO" /* INFO */,
-        title: input.title.trim().slice(0, 140),
-        message: input.message.trim().slice(0, 500),
-        actionUrl: safeActionUrl,
-        reference: input.reference ? input.reference.trim().slice(0, 100) : null,
-        metadata: input.metadata || {},
-        isRead: false,
-        readAt: null,
-        emailStatus,
-        createdAt: now
-      };
-      if (isDatabaseConfigured()) {
-        await query(
-          `INSERT INTO customer_notifications
-             (id, user_id, category, severity, title, message, action_url, reference, metadata, is_read, read_at, email_status, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, FALSE, NULL, $10, $11)`,
-          [
-            record.id,
-            record.userId,
-            record.category,
-            record.severity,
-            record.title,
-            record.message,
-            record.actionUrl,
-            record.reference,
-            JSON.stringify(record.metadata),
-            record.emailStatus,
-            record.createdAt
-          ]
-        );
-        return record;
-      }
-      this.memNotifications.set(record.id, record);
-      return { ...record };
-    } catch (err) {
-      console.error(
-        "[NOTIFICATION_STORE] dispatch failed:",
-        err instanceof Error ? err.message : "unknown_error"
-      );
-      return null;
-    }
-  }
-  async listForUser(userId, opts = {}) {
-    const safeLimit = Math.min(Math.max(1, Number(opts.limit) || 30), 100);
-    const preferences = await this.getPreferences(userId);
-    if (isDatabaseConfigured()) {
-      const where = ["user_id = $1"];
-      const values = [userId];
-      if (opts.unreadOnly) {
-        where.push("is_read = FALSE");
-      }
-      if (opts.category) {
-        values.push(opts.category);
-        where.push(`category = $${values.length}`);
-      }
-      values.push(safeLimit);
-      const [rowsRes, countRes] = await Promise.all([
-        query(
-          `SELECT * FROM customer_notifications
-            WHERE ${where.join(" AND ")}
-            ORDER BY created_at DESC
-            LIMIT $${values.length}`,
-          values
-        ),
-        query(
-          "SELECT COUNT(*) AS cnt FROM customer_notifications WHERE user_id = $1 AND is_read = FALSE",
-          [userId]
-        )
-      ]);
-      return {
-        notifications: rowsRes.rows.map(mapNotificationRow),
-        unreadCount: Number(countRes.rows[0]?.cnt || 0),
-        preferences
-      };
-    }
-    const allUser = Array.from(this.memNotifications.values()).filter((n) => n.userId === userId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    const unreadCount = allUser.filter((n) => !n.isRead).length;
-    const filtered = allUser.filter((n) => {
-      if (opts.unreadOnly && n.isRead) return false;
-      if (opts.category && n.category !== opts.category) return false;
-      return true;
-    }).slice(0, safeLimit).map((n) => ({ ...n }));
-    return { notifications: filtered, unreadCount, preferences };
-  }
-  async markRead(userId, notificationId) {
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    if (isDatabaseConfigured()) {
-      const res = await query(
-        `UPDATE customer_notifications
-            SET is_read = TRUE,
-                read_at = COALESCE(read_at, $3)
-          WHERE id = $1 AND user_id = $2
-          RETURNING *`,
-        [notificationId, userId, now]
-      );
-      return res.rows[0] ? mapNotificationRow(res.rows[0]) : null;
-    }
-    const existing = this.memNotifications.get(notificationId);
-    if (!existing || existing.userId !== userId) return null;
-    existing.isRead = true;
-    existing.readAt = existing.readAt || now;
-    return { ...existing };
-  }
-  async markAllRead(userId) {
-    const now = (/* @__PURE__ */ new Date()).toISOString();
-    if (isDatabaseConfigured()) {
-      const res = await query(
-        `UPDATE customer_notifications
-            SET is_read = TRUE,
-                read_at = $2
-          WHERE user_id = $1 AND is_read = FALSE`,
-        [userId, now]
-      );
-      return res.rowCount || 0;
-    }
-    let updated = 0;
-    for (const item of this.memNotifications.values()) {
-      if (item.userId === userId && !item.isRead) {
-        item.isRead = true;
-        item.readAt = now;
-        updated += 1;
-      }
-    }
-    return updated;
-  }
-  resetForTests() {
-    if (process.env.NODE_ENV === "production") return;
-    this.memNotifications.clear();
-    this.memPreferences.clear();
-  }
-};
-var customerNotificationStore = new CustomerNotificationStoreService();
-
-// server/routes/webauthn.ts
-var webauthnRouter = (0, import_express6.Router)();
-var DEFAULT_RP_NAME = "Beyond Financials";
-function setPrivateNoStore(res) {
-  res.setHeader("Cache-Control", "no-store, private");
-}
-function resolveWebAuthnContext(req) {
-  const rpName = (process.env.WEBAUTHN_RP_NAME || DEFAULT_RP_NAME).trim() || DEFAULT_RP_NAME;
-  const envOrigin = (process.env.WEBAUTHN_ORIGIN || "").trim();
-  const envRpId = (process.env.WEBAUTHN_RP_ID || "").trim();
-  const envTopOrigins = (process.env.WEBAUTHN_TOP_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (envOrigin) {
-    try {
-      const parsed = new URL(envOrigin);
-      return {
-        rpName,
-        rpID: envRpId || parsed.hostname,
-        expectedOrigin: parsed.origin,
-        ...envTopOrigins.length > 0 ? { expectedTopOrigin: envTopOrigins } : {}
-      };
-    } catch {
-    }
-  }
-  const isProxyTrusted3 = (() => {
-    if (Boolean(process.env.VERCEL)) return true;
-    try {
-      return Boolean(req.app?.get?.("trust proxy"));
-    } catch {
-      return false;
-    }
-  })();
-  const VALID_HOST_PATTERN2 = /^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+)(?::\d{1,5})?$/i;
-  const extractValidHost = (candidate) => {
-    if (!candidate) return "";
-    const first = candidate.split(",")[0].trim().toLowerCase();
-    return first && VALID_HOST_PATTERN2.test(first) ? first : "";
-  };
-  const trustedForwardedHost = isProxyTrusted3 ? extractValidHost(req.get("x-forwarded-host")) : "";
-  const directHost = extractValidHost(req.get("host"));
-  const cleanHost = trustedForwardedHost || directHost || "localhost:3000";
-  const hostnameOnly = cleanHost.startsWith("[") ? cleanHost.slice(0, cleanHost.indexOf("]") + 1) : cleanHost.split(":")[0];
-  const isLocalHost = hostnameOnly === "localhost" || hostnameOnly === "127.0.0.1" || hostnameOnly === "[::1]";
-  const rawForwardedProto = isProxyTrusted3 ? req.get("x-forwarded-proto") : void 0;
-  const rawProto = (rawForwardedProto || (req.secure ? "https" : req.protocol) || (isLocalHost ? "http" : "https")).split(",")[0].trim().toLowerCase();
-  const protocol = isLocalHost && rawProto === "http" ? "http" : "https";
-  const expectedOrigin = `${protocol}://${cleanHost}`;
-  const rpID = envRpId || hostnameOnly.replace(/^\[|\]$/g, "");
-  return {
-    rpName,
-    rpID,
-    expectedOrigin,
-    ...envTopOrigins.length > 0 ? { expectedTopOrigin: envTopOrigins } : {}
-  };
-}
-function inferDefaultDeviceName(userAgent, attachment) {
-  const ua = (userAgent || "").toLowerCase();
-  if (ua.includes("iphone")) return "iPhone Face ID / Touch ID";
-  if (ua.includes("ipad")) return "iPad Biometric Passkey";
-  if (ua.includes("macintosh") || ua.includes("mac os")) return "Mac Touch ID Passkey";
-  if (ua.includes("android")) return "Android Biometric Passkey";
-  if (ua.includes("windows")) return "Windows Hello Passkey";
-  if (ua.includes("linux")) return "Linux Platform Passkey";
-  return attachment === "platform" ? "Device Biometric Passkey" : "Security Key / Passkey";
-}
-function sanitizeDeviceName(raw, fallback) {
-  if (typeof raw !== "string") return fallback;
-  const cleaned = raw.replace(/\s+/g, " ").trim();
-  if (cleaned.length < 2) return fallback;
-  return cleaned.slice(0, 80);
-}
-webauthnRouter.get(
-  "/credentials",
-  requireAuth,
-  async (req, res, next) => {
-    try {
-      setPrivateNoStore(res);
-      if (!req.user) {
-        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
-      }
-      const credentials = await webauthnStore.listUserCredentials(req.user.id);
-      res.json({
-        success: true,
-        data: {
-          credentials: credentials.map(toPublicWebAuthnCredential),
-          maxCredentials: MAX_CREDENTIALS_PER_USER
-        },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-webauthnRouter.post(
-  "/register/options",
-  requireAuth,
-  webauthnRegisterRateLimiter,
-  async (req, res, next) => {
-    try {
-      setPrivateNoStore(res);
-      if (!req.user) {
-        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
-      }
-      const existing = await webauthnStore.listUserCredentials(req.user.id);
-      if (existing.length >= MAX_CREDENTIALS_PER_USER) {
-        throw new AppError(
-          `You can register up to ${MAX_CREDENTIALS_PER_USER} biometric passkeys per account. Please remove an unused device first.`,
-          400,
-          "WEBAUTHN_CREDENTIAL_LIMIT_REACHED"
-        );
-      }
-      const rawAttachment = typeof req.body?.attachment === "string" ? req.body.attachment.trim().toLowerCase() : "platform";
-      const attachment = rawAttachment === "any" ? "any" : "platform";
-      const ctx = resolveWebAuthnContext(req);
-      const options = await (0, import_server.generateRegistrationOptions)({
-        rpName: ctx.rpName,
-        rpID: ctx.rpID,
-        userID: new Uint8Array(Buffer.from(req.user.id, "utf8")),
-        userName: req.user.email,
-        userDisplayName: `${req.user.firstName} ${req.user.lastName}`.trim(),
-        attestationType: "none",
-        timeout: 6e4,
-        excludeCredentials: existing.map((cred) => ({
-          id: cred.credentialId,
-          transports: cred.transports
-        })),
-        authenticatorSelection: {
-          ...attachment === "platform" ? { authenticatorAttachment: "platform" } : {},
-          residentKey: "preferred",
-          userVerification: "required"
-        }
-      });
-      const challengeRecord = await webauthnStore.createChallenge({
-        userId: req.user.id,
-        purpose: "REGISTRATION",
-        challenge: options.challenge,
-        rpId: ctx.rpID,
-        expectedOrigin: ctx.expectedOrigin
-      });
-      res.json({
-        success: true,
-        data: {
-          challengeId: challengeRecord.id,
-          options
-        },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-webauthnRouter.post(
-  "/register/verify",
-  requireAuth,
-  webauthnRegisterRateLimiter,
-  async (req, res, next) => {
-    try {
-      setPrivateNoStore(res);
-      if (!req.user) {
-        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
-      }
-      const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId.trim() : "";
-      const response = req.body?.response;
-      if (!challengeId || !response || typeof response !== "object" || typeof response.id !== "string") {
-        throw new AppError(
-          "A valid WebAuthn registration response and challengeId are required.",
-          400,
-          "WEBAUTHN_INVALID_PAYLOAD"
-        );
-      }
-      const challengeRecord = await webauthnStore.consumeChallenge(
-        challengeId,
-        "REGISTRATION",
-        req.user.id
-      );
-      if (!challengeRecord) {
-        throw new AppError(
-          "Biometric registration challenge expired or already used. Please try again.",
-          400,
-          "WEBAUTHN_CHALLENGE_EXPIRED"
-        );
-      }
-      const ctx = resolveWebAuthnContext(req);
-      let verification;
-      try {
-        verification = await (0, import_server.verifyRegistrationResponse)({
-          response,
-          expectedChallenge: challengeRecord.challenge,
-          expectedOrigin: challengeRecord.expectedOrigin,
-          expectedRPID: challengeRecord.rpId,
-          requireUserVerification: true,
-          ...ctx.expectedTopOrigin ? { expectedTopOrigin: ctx.expectedTopOrigin } : {}
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Cryptographic attestation check failed.";
-        throw new AppError(
-          `Biometric registration verification failed: ${msg}`,
-          400,
-          "WEBAUTHN_REGISTRATION_FAILED"
-        );
-      }
-      if (!verification.verified || !verification.registrationInfo) {
-        throw new AppError(
-          "Biometric registration could not be verified.",
-          400,
-          "WEBAUTHN_REGISTRATION_FAILED"
-        );
-      }
-      const {
-        credential,
-        credentialDeviceType,
-        credentialBackedUp,
-        aaguid
-      } = verification.registrationInfo;
-      const existing = await webauthnStore.findByCredentialId(credential.id);
-      if (existing) {
-        throw new AppError(
-          "This biometric credential is already registered.",
-          409,
-          "WEBAUTHN_CREDENTIAL_EXISTS"
-        );
-      }
-      const attachment = typeof response.authenticatorAttachment === "string" ? response.authenticatorAttachment : "platform";
-      const userAgent = req.headers["user-agent"];
-      const clientIp = req.ip || req.socket.remoteAddress;
-      const deviceName = sanitizeDeviceName(
-        req.body?.deviceName,
-        inferDefaultDeviceName(userAgent, attachment)
-      );
-      const saved = await webauthnStore.saveCredential({
-        userId: req.user.id,
-        credentialId: credential.id,
-        publicKey: credential.publicKey,
-        counter: credential.counter,
-        deviceName,
-        authenticatorAttachment: attachment,
-        credentialDeviceType,
-        credentialBackedUp,
-        transports: credential.transports || response.response?.transports || [],
-        aaguid
-      });
-      await userStore.recordSecurityEvent(
-        "WEBAUTHN_CREDENTIAL_REGISTERED",
-        req.user.id,
-        req.user.id,
-        clientIp,
-        userAgent,
-        {
-          credentialRecordId: saved.id,
-          deviceName: saved.deviceName,
-          deviceType: saved.credentialDeviceType,
-          backedUp: saved.credentialBackedUp
-        }
-      );
-      await customerNotificationStore.dispatch({
-        userId: req.user.id,
-        category: "SECURITY" /* SECURITY */,
-        severity: "INFO" /* INFO */,
-        title: "Biometric Passkey Registered",
-        message: `"${saved.deviceName}" was added for biometric sign-in on your Beyond Financials account.`,
-        actionUrl: "/app/security"
-      });
-      res.status(201).json({
-        success: true,
-        message: `Biometric passkey "${saved.deviceName}" registered successfully.`,
-        data: {
-          credential: toPublicWebAuthnCredential(saved)
-        },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-webauthnRouter.patch(
-  "/credentials/:credentialRecordId",
-  requireAuth,
-  async (req, res, next) => {
-    try {
-      setPrivateNoStore(res);
-      if (!req.user) {
-        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
-      }
-      const rawName = typeof req.body?.deviceName === "string" ? req.body.deviceName.replace(/\s+/g, " ").trim() : "";
-      if (rawName.length < 2 || rawName.length > 80) {
-        throw new AppError("Device name must be between 2 and 80 characters.", 400, "INVALID_DEVICE_NAME");
-      }
-      const updated = await webauthnStore.renameCredential(
-        req.user.id,
-        req.params.credentialRecordId,
-        rawName
-      );
-      if (!updated) {
-        throw new AppError("Biometric passkey not found.", 404, "WEBAUTHN_CREDENTIAL_NOT_FOUND");
-      }
-      res.json({
-        success: true,
-        message: "Biometric passkey renamed.",
-        data: { credential: toPublicWebAuthnCredential(updated) },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-webauthnRouter.delete(
-  "/credentials/:credentialRecordId",
-  requireAuth,
-  async (req, res, next) => {
-    try {
-      setPrivateNoStore(res);
-      if (!req.user) {
-        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
-      }
-      const removed = await webauthnStore.deleteCredential(
-        req.user.id,
-        req.params.credentialRecordId
-      );
-      if (!removed) {
-        throw new AppError("Biometric passkey not found.", 404, "WEBAUTHN_CREDENTIAL_NOT_FOUND");
-      }
-      const clientIp = req.ip || req.socket.remoteAddress;
-      const userAgent = req.headers["user-agent"];
-      await userStore.recordSecurityEvent(
-        "WEBAUTHN_CREDENTIAL_REVOKED",
-        req.user.id,
-        req.user.id,
-        clientIp,
-        userAgent,
-        {
-          credentialRecordId: removed.id,
-          deviceName: removed.deviceName
-        }
-      );
-      await customerNotificationStore.dispatch({
-        userId: req.user.id,
-        category: "SECURITY" /* SECURITY */,
-        severity: "WARNING" /* WARNING */,
-        title: "Biometric Passkey Removed",
-        message: `"${removed.deviceName}" was removed from biometric sign-in on your account.`,
-        actionUrl: "/app/security"
-      });
-      res.json({
-        success: true,
-        message: `Biometric passkey "${removed.deviceName}" removed.`,
-        data: { removedId: removed.id },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-webauthnRouter.post(
-  "/login/options",
-  loginRateLimiter,
-  async (req, res, next) => {
-    try {
-      setPrivateNoStore(res);
-      const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim() : "";
-      let scopedUserId = null;
-      let allowCredentials;
-      if (rawEmail && CryptoService.isValidEmail(rawEmail)) {
-        const normalizedEmail = CryptoService.normalizeEmail(rawEmail);
-        const user = await userStore.findByEmail(normalizedEmail);
-        if (user) {
-          const creds = await webauthnStore.listUserCredentials(user.id);
-          if (creds.length > 0) {
-            scopedUserId = user.id;
-            allowCredentials = creds.map((cred) => ({
-              id: cred.credentialId,
-              transports: cred.transports
-            }));
-          }
-        }
-      }
-      const ctx = resolveWebAuthnContext(req);
-      const options = await (0, import_server.generateAuthenticationOptions)({
-        rpID: ctx.rpID,
-        timeout: 6e4,
-        userVerification: "required",
-        ...allowCredentials ? { allowCredentials } : {}
-      });
-      const challengeRecord = await webauthnStore.createChallenge({
-        userId: scopedUserId,
-        purpose: "AUTHENTICATION",
-        challenge: options.challenge,
-        rpId: ctx.rpID,
-        expectedOrigin: ctx.expectedOrigin
-      });
-      res.json({
-        success: true,
-        data: {
-          challengeId: challengeRecord.id,
-          options
-        },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-webauthnRouter.post(
-  "/login/verify",
-  loginRateLimiter,
-  async (req, res, next) => {
-    try {
-      setPrivateNoStore(res);
-      const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId.trim() : "";
-      const response = req.body?.response;
-      if (!challengeId || !response || typeof response !== "object" || typeof response.id !== "string") {
-        throw new AppError(
-          "A valid WebAuthn authentication assertion and challengeId are required.",
-          400,
-          "WEBAUTHN_INVALID_PAYLOAD"
-        );
-      }
-      const clientIp = req.ip || req.socket.remoteAddress;
-      const userAgent = req.headers["user-agent"];
-      const challengeRecord = await webauthnStore.consumeChallenge(challengeId, "AUTHENTICATION");
-      if (!challengeRecord) {
-        await userStore.recordSecurityEvent(
-          "WEBAUTHN_LOGIN_FAILURE",
-          null,
-          null,
-          clientIp,
-          userAgent,
-          { reason: "Challenge expired or already consumed" }
-        );
-        throw new AppError(
-          "Biometric sign-in challenge expired. Please try again.",
-          401,
-          "WEBAUTHN_CHALLENGE_EXPIRED"
-        );
-      }
-      const credentialRecord = await webauthnStore.findByCredentialId(response.id);
-      if (!credentialRecord) {
-        await userStore.recordSecurityEvent(
-          "WEBAUTHN_LOGIN_FAILURE",
-          null,
-          null,
-          clientIp,
-          userAgent,
-          { reason: "Unknown credential ID" }
-        );
-        throw new AppError(
-          "Biometric credential not recognized. Sign in with your password and register this device in Security settings.",
-          401,
-          "WEBAUTHN_CREDENTIAL_UNKNOWN"
-        );
-      }
-      if (challengeRecord.userId && challengeRecord.userId !== credentialRecord.userId) {
-        await userStore.recordSecurityEvent(
-          "WEBAUTHN_LOGIN_FAILURE",
-          null,
-          credentialRecord.userId,
-          clientIp,
-          userAgent,
-          { reason: "Credential user mismatch against scoped challenge" }
-        );
-        throw new AppError("Biometric authentication failed.", 401, "WEBAUTHN_AUTH_FAILED");
-      }
-      const user = await userStore.findById(credentialRecord.userId);
-      if (!user) {
-        throw new AppError("Biometric authentication failed.", 401, "WEBAUTHN_AUTH_FAILED");
-      }
-      if (user.status === "SUSPENDED" /* SUSPENDED */) {
-        throw new AppError(
-          "Your account has been suspended. Please contact Beyond Financials compliance support.",
-          403,
-          "ACCOUNT_SUSPENDED"
-        );
-      }
-      if (user.status === "DEACTIVATED" /* DEACTIVATED */) {
-        throw new AppError("This account has been deactivated.", 403, "ACCOUNT_DEACTIVATED");
-      }
-      if (user.status === "PENDING_VERIFICATION" /* PENDING_VERIFICATION */) {
-        throw new AppError(
-          "Please verify your account before signing in.",
-          403,
-          "ACCOUNT_PENDING_VERIFICATION"
-        );
-      }
-      const lockStatus = await userStore.isAccountLocked(user);
-      if (lockStatus.isLocked) {
-        throw new AppError(
-          `Account temporarily locked due to multiple failed login attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
-          423,
-          "ACCOUNT_LOCKED"
-        );
-      }
-      const ctx = resolveWebAuthnContext(req);
-      let verification;
-      try {
-        verification = await (0, import_server.verifyAuthenticationResponse)({
-          response,
-          expectedChallenge: challengeRecord.challenge,
-          expectedOrigin: challengeRecord.expectedOrigin,
-          expectedRPID: challengeRecord.rpId,
-          requireUserVerification: true,
-          ...ctx.expectedTopOrigin ? { expectedTopOrigin: ctx.expectedTopOrigin } : {},
-          credential: {
-            id: credentialRecord.credentialId,
-            publicKey: new Uint8Array(Buffer.from(credentialRecord.publicKeyBase64Url, "base64url")),
-            counter: credentialRecord.counter,
-            transports: credentialRecord.transports
-          }
-        });
-      } catch (err) {
-        await userStore.recordFailedLogin(user, clientIp, userAgent);
-        await userStore.recordSecurityEvent(
-          "WEBAUTHN_LOGIN_FAILURE",
-          user.id,
-          user.id,
-          clientIp,
-          userAgent,
-          {
-            credentialRecordId: credentialRecord.id,
-            reason: err instanceof Error ? err.message : "Signature verification failed"
-          }
-        );
-        throw new AppError(
-          "Biometric verification failed. Please try again or sign in with your password.",
-          401,
-          "WEBAUTHN_AUTH_FAILED"
-        );
-      }
-      if (!verification.verified) {
-        await userStore.recordFailedLogin(user, clientIp, userAgent);
-        throw new AppError("Biometric authentication failed.", 401, "WEBAUTHN_AUTH_FAILED");
-      }
-      await webauthnStore.recordCredentialUsage(
-        credentialRecord.id,
-        verification.authenticationInfo.newCounter,
-        verification.authenticationInfo.credentialBackedUp
-      );
-      await userStore.recordSuccessfulLogin(user, clientIp, userAgent);
-      await userStore.recordSecurityEvent(
-        "WEBAUTHN_LOGIN_SUCCESS",
-        user.id,
-        user.id,
-        clientIp,
-        userAgent,
-        {
-          credentialRecordId: credentialRecord.id,
-          deviceName: credentialRecord.deviceName,
-          userVerified: verification.authenticationInfo.userVerified
-        }
-      );
-      const isBrowser = isBrowserAuthRequest(req);
-      const authTransport = isBrowser ? "cookie" : "bearer";
-      const previousCookieToken = extractSessionCookie(req);
-      const { session, rawToken } = await userStore.createSession(user.id, clientIp, userAgent, {
-        authTransport,
-        revokePreviousRawToken: previousCookieToken
-      });
-      const publicProfile = userStore.toPublicProfile(user);
-      if (isBrowser) {
-        setSessionCookie(req, res, rawToken, session.expiresAt);
-      }
-      res.json({
-        success: true,
-        message: "Biometric sign-in successful.",
-        data: {
-          user: publicProfile,
-          session: isBrowser ? {
-            sessionId: session.id,
-            expiresAt: session.expiresAt,
-            absoluteExpiresAt: session.absoluteExpiresAt,
-            createdAt: session.createdAt,
-            authTransport: "cookie"
-          } : {
-            sessionId: rawToken,
-            publicSessionId: session.id,
-            expiresAt: session.expiresAt,
-            absoluteExpiresAt: session.absoluteExpiresAt,
-            createdAt: session.createdAt,
-            authTransport: "bearer"
-          },
-          ...isBrowser ? { csrfToken: session.csrfToken } : {},
-          authenticationMethod: "webauthn",
-          deviceName: credentialRecord.deviceName
-        },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-// server/routes/kyc.ts
-var import_express7 = require("express");
+// server/services/ledgerStore.ts
+var import_crypto5 = __toESM(require("crypto"), 1);
 
 // server/types/kyc.ts
 var KycTier = /* @__PURE__ */ ((KycTier2) => {
@@ -12927,7 +11996,7 @@ var NEXT_TIER_MAP = {
   ["TIER_2" /* TIER_2 */]: "TIER_3" /* TIER_3 */,
   ["TIER_3" /* TIER_3 */]: null
 };
-function toIso5(value) {
+function toIso4(value) {
   if (!value) return null;
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
@@ -12954,20 +12023,20 @@ function mapProfileRow(row) {
     bvnHash: row.bvn_hash,
     bvnEncrypted: row.bvn_encrypted,
     bvnLast4: row.bvn_last4,
-    bvnVerifiedAt: toIso5(row.bvn_verified_at),
+    bvnVerifiedAt: toIso4(row.bvn_verified_at),
     ninHash: row.nin_hash,
     ninEncrypted: row.nin_encrypted,
     ninLast4: row.nin_last4,
-    ninVerifiedAt: toIso5(row.nin_verified_at),
-    selfieVerifiedAt: toIso5(row.selfie_verified_at),
-    addressVerifiedAt: toIso5(row.address_verified_at),
+    ninVerifiedAt: toIso4(row.nin_verified_at),
+    selfieVerifiedAt: toIso4(row.selfie_verified_at),
+    addressVerifiedAt: toIso4(row.address_verified_at),
     rejectionReason: row.rejection_reason,
     reviewerNotes: row.reviewer_notes,
     reviewedBy: row.reviewed_by,
-    reviewedAt: toIso5(row.reviewed_at),
-    submittedAt: toIso5(row.submitted_at),
-    createdAt: toIso5(row.created_at) || (/* @__PURE__ */ new Date()).toISOString(),
-    updatedAt: toIso5(row.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
+    reviewedAt: toIso4(row.reviewed_at),
+    submittedAt: toIso4(row.submitted_at),
+    createdAt: toIso4(row.created_at) || (/* @__PURE__ */ new Date()).toISOString(),
+    updatedAt: toIso4(row.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
   };
 }
 function mapVerificationRow(row) {
@@ -12982,8 +12051,8 @@ function mapVerificationRow(row) {
     maskedIdentifier: row.masked_identifier,
     failureReason: row.failure_reason,
     metadata: row.metadata || {},
-    createdAt: toIso5(row.created_at) || (/* @__PURE__ */ new Date()).toISOString(),
-    updatedAt: toIso5(row.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
+    createdAt: toIso4(row.created_at) || (/* @__PURE__ */ new Date()).toISOString(),
+    updatedAt: toIso4(row.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
   };
 }
 function mapDocumentMetadata(row) {
@@ -12998,8 +12067,8 @@ function mapDocumentMetadata(row) {
     status: row.status,
     rejectionReason: row.rejection_reason,
     reviewedBy: row.reviewed_by,
-    reviewedAt: toIso5(row.reviewed_at),
-    uploadedAt: toIso5(row.uploaded_at) || (/* @__PURE__ */ new Date()).toISOString()
+    reviewedAt: toIso4(row.reviewed_at),
+    uploadedAt: toIso4(row.uploaded_at) || (/* @__PURE__ */ new Date()).toISOString()
   };
 }
 function mapAuditRow2(row) {
@@ -13014,7 +12083,7 @@ function mapAuditRow2(row) {
     toStatus: row.to_status ?? null,
     reason: row.reason,
     metadata: row.metadata || {},
-    createdAt: toIso5(row.created_at) || (/* @__PURE__ */ new Date()).toISOString()
+    createdAt: toIso4(row.created_at) || (/* @__PURE__ */ new Date()).toISOString()
   };
 }
 function verifyMagicBytes(buffer, mimeType) {
@@ -13797,8 +12866,8 @@ var KycStoreService = class {
         bvnMasked: r.bvn_last4 ? `*******${r.bvn_last4}` : null,
         ninMasked: r.nin_last4 ? `*******${r.nin_last4}` : null,
         documentCount: Number(r.doc_count || 0),
-        submittedAt: toIso5(r.submitted_at),
-        updatedAt: toIso5(r.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
+        submittedAt: toIso4(r.submitted_at),
+        updatedAt: toIso4(r.updated_at) || (/* @__PURE__ */ new Date()).toISOString()
       }));
       return { items: items2, summary };
     }
@@ -14056,526 +13125,6 @@ var KycStoreService = class {
 };
 var kycStore = new KycStoreService();
 
-// server/routes/kyc.ts
-var kycRouter = (0, import_express7.Router)();
-var VALID_GENDERS = /* @__PURE__ */ new Set(["FEMALE", "MALE", "OTHER", "PREFER_NOT_TO_SAY"]);
-var kycActionRateLimiter = createDistributedRateLimiter({
-  scope: "kyc:action",
-  windowMs: 15 * 60 * 1e3,
-  maxRequests: 25,
-  windowMsEnvVar: "RATE_LIMIT_KYC_WINDOW_MS",
-  maxRequestsEnvVar: "RATE_LIMIT_KYC_MAX",
-  keyGenerator: buildUserOrHashedIpSubject,
-  errorCode: "KYC_RATE_LIMITED",
-  failureMode: "fail-closed",
-  message: "Too many KYC verification requests. Please wait a few minutes before trying again."
-});
-function validateDateOfBirth(raw) {
-  if (typeof raw !== "string") {
-    throw new AppError("Date of birth is required (YYYY-MM-DD).", 400, "INVALID_DOB");
-  }
-  const trimmed = raw.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    throw new AppError("Date of birth must be in YYYY-MM-DD format.", 400, "INVALID_DOB");
-  }
-  const [yearStr, monthStr, dayStr] = trimmed.split("-");
-  const year = Number(yearStr);
-  const month = Number(monthStr);
-  const day = Number(dayStr);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
-    throw new AppError("Date of birth is not a valid calendar date.", 400, "INVALID_DOB");
-  }
-  const today = /* @__PURE__ */ new Date();
-  let age = today.getUTCFullYear() - year;
-  const monthDiff = today.getUTCMonth() + 1 - month;
-  if (monthDiff < 0 || monthDiff === 0 && today.getUTCDate() < day) {
-    age -= 1;
-  }
-  if (age < 18) {
-    throw new AppError(
-      "You must be at least 18 years old to complete Beyond Financials KYC verification.",
-      400,
-      "UNDERAGE_APPLICANT"
-    );
-  }
-  if (age > 120) {
-    throw new AppError("Please enter a valid date of birth.", 400, "INVALID_DOB");
-  }
-  return trimmed;
-}
-function requireTrimmedString(value, fieldLabel, minLen, maxLen) {
-  if (typeof value !== "string") {
-    throw new AppError(`${fieldLabel} is required.`, 400, "VALIDATION_ERROR");
-  }
-  const trimmed = value.trim();
-  if (trimmed.length < minLen || trimmed.length > maxLen) {
-    throw new AppError(
-      `${fieldLabel} must be between ${minLen} and ${maxLen} characters.`,
-      400,
-      "VALIDATION_ERROR"
-    );
-  }
-  return trimmed;
-}
-kycRouter.use(requireAuth);
-kycRouter.get(
-  "/status",
-  requirePermission("KYC_READ_OWN" /* KYC_READ_OWN */),
-  async (req, res, next) => {
-    try {
-      const dossier = await kycStore.getCustomerDossier(req.user.id);
-      return res.json({
-        success: true,
-        data: dossier,
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-kycRouter.put(
-  "/tier-1",
-  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
-  async (req, res, next) => {
-    try {
-      const body = req.body || {};
-      const dateOfBirth = validateDateOfBirth(body.dateOfBirth);
-      const rawGender = typeof body.gender === "string" ? body.gender.trim().toUpperCase() : "";
-      if (!VALID_GENDERS.has(rawGender)) {
-        throw new AppError(
-          "Gender must be one of FEMALE, MALE, OTHER, or PREFER_NOT_TO_SAY.",
-          400,
-          "INVALID_GENDER"
-        );
-      }
-      const nationality = typeof body.nationality === "string" && body.nationality.trim() ? body.nationality.trim().toUpperCase() : "NG";
-      if (!/^[A-Z]{2}$/.test(nationality)) {
-        throw new AppError("Nationality must be a 2-letter ISO country code (e.g. NG).", 400, "INVALID_NATIONALITY");
-      }
-      const residentialAddress = requireTrimmedString(body.residentialAddress, "Residential address", 5, 200);
-      const city = requireTrimmedString(body.city, "City", 2, 80);
-      const state = requireTrimmedString(body.state, "State", 2, 80);
-      const occupation = requireTrimmedString(body.occupation, "Occupation", 2, 100);
-      const sourceOfFunds = requireTrimmedString(body.sourceOfFunds, "Source of funds", 2, 100);
-      let postalCode;
-      if (body.postalCode !== void 0 && body.postalCode !== null && String(body.postalCode).trim() !== "") {
-        postalCode = requireTrimmedString(String(body.postalCode), "Postal code", 2, 20);
-      }
-      const dossier = await kycStore.updateTier1Profile(
-        req.user.id,
-        {
-          dateOfBirth,
-          gender: rawGender,
-          nationality,
-          residentialAddress,
-          city,
-          state,
-          postalCode,
-          occupation,
-          sourceOfFunds
-        },
-        req.ip,
-        req.headers["user-agent"]
-      );
-      return res.json({
-        success: true,
-        message: "Tier 1 personal and residency profile saved.",
-        data: dossier,
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-kycRouter.post(
-  "/identity",
-  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
-  kycActionRateLimiter,
-  async (req, res, next) => {
-    try {
-      const body = req.body || {};
-      const type = typeof body.type === "string" ? body.type.trim().toUpperCase() : "";
-      if (type !== "BVN" && type !== "NIN") {
-        throw new AppError("Identity verification type must be BVN or NIN.", 400, "INVALID_IDENTITY_TYPE");
-      }
-      if (body.consentAccepted !== true) {
-        throw new AppError(
-          "You must accept identity verification consent before submitting your BVN or NIN.",
-          400,
-          "CONSENT_REQUIRED"
-        );
-      }
-      if (typeof body.identityNumber !== "string") {
-        throw new AppError(`${type} must be an 11-digit number.`, 400, "INVALID_IDENTITY_NUMBER");
-      }
-      const cleaned = body.identityNumber.replace(/\D/g, "");
-      if (!/^\d{11}$/.test(cleaned)) {
-        throw new AppError(`${type} must be exactly 11 numeric digits.`, 400, "INVALID_IDENTITY_NUMBER");
-      }
-      try {
-        const result = await kycStore.submitIdentityNumber(req.user.id, {
-          type,
-          identityNumber: cleaned
-        });
-        return res.status(result.verification.status === "FAILED" ? 422 : 200).json({
-          success: result.verification.status !== "FAILED",
-          message: result.verification.status === "FAILED" ? result.verification.failureReason || `${type} verification could not be completed.` : result.verification.status === "VERIFIED" ? `${type} verified successfully.` : `${type} encrypted and queued for compliance verification.`,
-          data: result,
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Unable to process identity number.";
-        if (msg.includes("already associated")) {
-          throw new AppError(msg, 409, "IDENTITY_ALREADY_IN_USE");
-        }
-        throw new AppError(msg, 400, "IDENTITY_SUBMISSION_ERROR");
-      }
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-kycRouter.post(
-  "/documents",
-  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
-  kycActionRateLimiter,
-  async (req, res, next) => {
-    try {
-      const body = req.body || {};
-      const documentType = typeof body.documentType === "string" ? body.documentType.trim().toUpperCase() : "";
-      if (!VALID_KYC_DOCUMENT_TYPES.includes(documentType)) {
-        throw new AppError(
-          `Unsupported document type. Allowed: ${VALID_KYC_DOCUMENT_TYPES.join(", ")}`,
-          400,
-          "INVALID_DOCUMENT_TYPE"
-        );
-      }
-      if (typeof body.fileName !== "string" || !body.fileName.trim()) {
-        throw new AppError("File name is required.", 400, "INVALID_FILE_NAME");
-      }
-      if (typeof body.mimeType !== "string" || !body.mimeType.trim()) {
-        throw new AppError("MIME type is required.", 400, "INVALID_MIME_TYPE");
-      }
-      if (typeof body.base64Data !== "string" || !body.base64Data.trim()) {
-        throw new AppError("Document file data is required.", 400, "INVALID_DOCUMENT_DATA");
-      }
-      try {
-        const result = await kycStore.uploadDocument(req.user.id, {
-          documentType,
-          fileName: body.fileName,
-          mimeType: body.mimeType,
-          base64Data: body.base64Data
-        });
-        return res.status(201).json({
-          success: true,
-          message: "Document encrypted and uploaded for KYC review.",
-          data: result,
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Unable to upload KYC document.";
-        throw new AppError(msg, 400, "DOCUMENT_UPLOAD_ERROR");
-      }
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-kycRouter.get(
-  "/documents/:documentId",
-  requirePermission("KYC_READ_OWN" /* KYC_READ_OWN */),
-  async (req, res, next) => {
-    try {
-      const { documentId } = req.params;
-      if (!documentId || documentId.length > 64) {
-        throw new AppError("Invalid document identifier.", 400, "INVALID_DOCUMENT_ID");
-      }
-      const file = await kycStore.getDocumentForDownload(documentId, {
-        ownerUserId: req.user.id,
-        isComplianceReviewer: false,
-        actor: req.user.id
-      });
-      if (!file) {
-        throw new AppError("KYC document not found.", 404, "DOCUMENT_NOT_FOUND");
-      }
-      res.setHeader("Content-Type", file.mimeType);
-      res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Cache-Control", "no-store, private");
-      return res.send(file.buffer);
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-kycRouter.post(
-  "/submit",
-  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
-  async (req, res, next) => {
-    try {
-      const targetTier = typeof req.body?.targetTier === "string" ? req.body.targetTier.trim().toUpperCase() : "";
-      if (targetTier !== "TIER_2" /* TIER_2 */ && targetTier !== "TIER_3" /* TIER_3 */) {
-        throw new AppError(
-          "Target tier for compliance submission must be TIER_2 or TIER_3.",
-          400,
-          "INVALID_TARGET_TIER"
-        );
-      }
-      try {
-        const dossier = await kycStore.submitForComplianceReview(req.user.id, targetTier);
-        return res.json({
-          success: true,
-          message: `Your ${targetTier.replace("_", " ")} KYC dossier has been queued for compliance review.`,
-          data: dossier,
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Unable to submit KYC dossier.";
-        throw new AppError(msg, 400, "KYC_SUBMISSION_ERROR");
-      }
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-// server/routes/adminKyc.ts
-var import_express8 = require("express");
-var adminKycRouter = (0, import_express8.Router)();
-var VALID_KYC_STATUSES = new Set(Object.values(KycStatus));
-var VALID_KYC_TIERS = new Set(Object.values(KycTier));
-adminKycRouter.post(
-  "/auth/verify",
-  adminAuthVerifyRateLimiter,
-  async (req, res, next) => {
-    try {
-      const policy = getAdminBreakGlassPolicySummary();
-      const rbacCompliance = await resolveComplianceRbacSessionDetailed(req, res);
-      if (rbacCompliance.status === "authorized") {
-        return res.json({
-          success: true,
-          message: "Compliance reviewer session authenticated via RBAC.",
-          data: {
-            authenticated: true,
-            role: rbacCompliance.role,
-            environment: process.env.NODE_ENV || "development",
-            breakGlassAvailable: policy.breakGlassAvailable
-          },
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }
-      const { adminKey } = req.body || {};
-      const headerKey = req.headers["x-admin-key"];
-      const token = typeof adminKey === "string" ? adminKey.trim() : typeof headerKey === "string" ? headerKey.trim() : "";
-      if (rbacCompliance.status === "forbidden" && !token) {
-        await recordAdminAccessDenied(
-          req,
-          rbacCompliance.userId,
-          rbacCompliance.roles,
-          "KYC_REVIEW" /* KYC_REVIEW */
-        );
-        return res.status(403).json({
-          success: false,
-          message: "Access forbidden: requires KYC_REVIEW permission.",
-          error: { code: "INSUFFICIENT_PERMISSIONS" },
-          data: { authenticated: false, breakGlassAvailable: policy.breakGlassAvailable },
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }
-      const bg = await authorizeAdminApiKeyBreakGlass(req, "general", {
-        providedKey: token,
-        action: "kyc:auth:verify"
-      });
-      if (bg.status === "unconfigured") {
-        return res.status(503).json({
-          success: false,
-          message: "Compliance access is not configured.",
-          data: { authenticated: false, breakGlassAvailable: false },
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }
-      if (bg.status === "forbidden") {
-        return res.status(403).json({
-          success: false,
-          message: bg.message,
-          error: { code: bg.code },
-          data: { authenticated: false, breakGlassAvailable: policy.breakGlassAvailable },
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }
-      if (bg.status !== "authorized") {
-        return res.status(401).json({
-          success: false,
-          message: "Invalid credentials for Beyond Financials KYC compliance review.",
-          data: { authenticated: false, breakGlassAvailable: policy.breakGlassAvailable },
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      }
-      return res.json({
-        success: true,
-        message: "Compliance session authenticated.",
-        data: {
-          authenticated: true,
-          role: "COMPLIANCE_ADMIN",
-          environment: process.env.NODE_ENV || "development",
-          breakGlassAvailable: policy.breakGlassAvailable
-        },
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-adminKycRouter.get(
-  "/queue",
-  kycReadAuthMiddleware,
-  async (req, res, next) => {
-    try {
-      const rawStatus = typeof req.query.status === "string" ? req.query.status.trim().toUpperCase() : "ALL";
-      const rawTier = typeof req.query.tier === "string" ? req.query.tier.trim().toUpperCase() : "ALL";
-      const q = typeof req.query.q === "string" ? req.query.q.trim() : void 0;
-      const limit = typeof req.query.limit === "string" ? Number(req.query.limit) : void 0;
-      const status = rawStatus === "ALL" ? "ALL" : VALID_KYC_STATUSES.has(rawStatus) ? rawStatus : void 0;
-      if (!status) {
-        throw new AppError("Invalid KYC status filter.", 400, "INVALID_STATUS_FILTER");
-      }
-      const tier = rawTier === "ALL" ? "ALL" : VALID_KYC_TIERS.has(rawTier) ? rawTier : void 0;
-      if (!tier) {
-        throw new AppError("Invalid KYC tier filter.", 400, "INVALID_TIER_FILTER");
-      }
-      const queue = await kycStore.listReviewQueue({ status, tier, q, limit });
-      return res.json({
-        success: true,
-        data: queue,
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-adminKycRouter.get(
-  "/:userId",
-  kycReadAuthMiddleware,
-  async (req, res, next) => {
-    try {
-      const { userId } = req.params;
-      const dossier = await kycStore.getComplianceDossier(userId);
-      if (!dossier) {
-        throw new AppError("Customer KYC dossier not found.", 404, "KYC_DOSSIER_NOT_FOUND");
-      }
-      return res.json({
-        success: true,
-        data: dossier,
-        timestamp: (/* @__PURE__ */ new Date()).toISOString()
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-adminKycRouter.get(
-  "/:userId/documents/:documentId",
-  kycDocumentDecryptAuthMiddleware,
-  adminKycDocumentDownloadRateLimiter,
-  async (req, res, next) => {
-    try {
-      const { userId, documentId } = req.params;
-      const file = await kycStore.getDocumentForDownload(documentId, {
-        expectedUserId: userId,
-        isComplianceReviewer: true,
-        actor: req.adminActor || "COMPLIANCE"
-      });
-      if (!file) {
-        throw new AppError("KYC document not found for this customer.", 404, "DOCUMENT_NOT_FOUND");
-      }
-      res.setHeader("Content-Type", file.mimeType);
-      res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Cache-Control", "no-store, private");
-      return res.send(file.buffer);
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-adminKycRouter.post(
-  "/:userId/review",
-  complianceAuthMiddleware,
-  adminKycReviewRateLimiter,
-  async (req, res, next) => {
-    try {
-      const { userId } = req.params;
-      const body = req.body || {};
-      const decision = typeof body.decision === "string" ? body.decision.trim().toUpperCase() : "";
-      if (!VALID_REVIEW_DECISIONS.includes(decision)) {
-        throw new AppError(
-          `Invalid review decision. Allowed: ${VALID_REVIEW_DECISIONS.join(", ")}`,
-          400,
-          "INVALID_REVIEW_DECISION"
-        );
-      }
-      const reason = typeof body.reason === "string" ? body.reason.trim() : void 0;
-      const notes = typeof body.notes === "string" ? body.notes.trim() : void 0;
-      if (reason && reason.length > 500) {
-        throw new AppError("Reason cannot exceed 500 characters.", 400, "VALIDATION_ERROR");
-      }
-      if (notes && notes.length > 1e3) {
-        throw new AppError("Reviewer notes cannot exceed 1000 characters.", 400, "VALIDATION_ERROR");
-      }
-      try {
-        const updated = await kycStore.reviewSubmission(
-          userId,
-          {
-            decision,
-            reason,
-            notes
-          },
-          req.adminActor || "COMPLIANCE"
-        );
-        const isApproved = decision.startsWith("APPROVE_");
-        const severity = isApproved ? "SUCCESS" /* SUCCESS */ : decision === "REQUEST_RESUBMISSION" ? "WARNING" /* WARNING */ : "ALERT" /* ALERT */;
-        const heading = isApproved ? `KYC Upgraded to ${updated.profile.currentTier.replace("_", " ")}` : decision === "REQUEST_RESUBMISSION" ? "KYC Document Resubmission Needed" : "KYC Compliance Update";
-        await customerNotificationStore.dispatch({
-          userId,
-          category: "KYC" /* KYC */,
-          severity,
-          title: heading,
-          message: isApproved ? `Your identity verification has been approved. Your account is now on ${updated.profile.currentTier.replace("_", " ")} limits.` : reason ? `Compliance review update: ${reason}` : "Our compliance desk reviewed your KYC submission. Open Identity & KYC to view details.",
-          actionUrl: "/app/kyc",
-          reference: updated.profile.currentTier,
-          email: {
-            kind: "alert",
-            statusLabel: decision.replace(/_/g, " "),
-            idempotencyKey: `kyc-review:${userId}:${updated.profile.updatedAt}`
-          }
-        });
-        return res.json({
-          success: true,
-          message: `Compliance review decision (${decision}) recorded.`,
-          data: updated,
-          timestamp: (/* @__PURE__ */ new Date()).toISOString()
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Unable to apply compliance review.";
-        if (msg.includes("not found")) {
-          throw new AppError(msg, 404, "KYC_DOSSIER_NOT_FOUND");
-        }
-        throw new AppError(msg, 400, "KYC_REVIEW_ERROR");
-      }
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-// server/routes/wallet.ts
-var import_express9 = require("express");
-
 // server/types/ledger.ts
 var LedgerTransactionType = /* @__PURE__ */ ((LedgerTransactionType2) => {
   LedgerTransactionType2["SETTLEMENT_CREDIT"] = "SETTLEMENT_CREDIT";
@@ -14616,9 +13165,8 @@ var NORMAL_BALANCE_BY_TYPE = {
 };
 
 // server/services/ledgerStore.ts
-var import_crypto5 = __toESM(require("crypto"), 1);
 var MAX_SINGLE_JOURNAL_KOBO = 1e11;
-function toIso6(value) {
+function toIso5(value) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 function mapAccountRow(row) {
@@ -14635,8 +13183,8 @@ function mapAccountRow(row) {
     holdKobo: Number(row.hold_kobo),
     isSystem: Boolean(row.is_system),
     label: row.label,
-    createdAt: toIso6(row.created_at),
-    updatedAt: toIso6(row.updated_at)
+    createdAt: toIso5(row.created_at),
+    updatedAt: toIso5(row.updated_at)
   };
 }
 function mapTransactionRow(row) {
@@ -14653,8 +13201,8 @@ function mapTransactionRow(row) {
     initiatedBy: row.initiated_by,
     reversesTransactionId: row.reverses_transaction_id,
     metadata: row.metadata || {},
-    postedAt: toIso6(row.posted_at),
-    createdAt: toIso6(row.created_at)
+    postedAt: toIso5(row.posted_at),
+    createdAt: toIso5(row.created_at)
   };
 }
 function mapEntryRow(row) {
@@ -14669,7 +13217,7 @@ function mapEntryRow(row) {
     balanceAfterKobo: Number(row.balance_after_kobo),
     entryIndex: Number(row.entry_index),
     narration: row.narration,
-    createdAt: toIso6(row.created_at)
+    createdAt: toIso5(row.created_at)
   };
 }
 function mapBeneficiaryRow(row) {
@@ -14681,7 +13229,7 @@ function mapBeneficiaryRow(row) {
     accountName: row.account_name,
     bankName: row.bank_name,
     targetAccountId: row.target_account_id,
-    createdAt: toIso6(row.created_at)
+    createdAt: toIso5(row.created_at)
   };
 }
 function assertPositiveIntegerKobo(amountKobo, label = "Amount") {
@@ -15821,7 +14369,7 @@ var LedgerStoreService = class {
           balanceAfterKobo: Number(r.balance_after_kobo),
           narration: r.narration,
           counterpartyLabel: counterparty,
-          postedAt: toIso6(r.posted_at)
+          postedAt: toIso5(r.posted_at)
         };
       });
     }
@@ -15909,7 +14457,7 @@ var LedgerStoreService = class {
           balanceAfterKobo: Number(r.balance_after_kobo),
           narration: r.narration,
           counterpartyLabel: counterparty,
-          postedAt: toIso6(r.posted_at)
+          postedAt: toIso5(r.posted_at)
         };
       });
       return { openingBalanceKobo: openingBalanceKobo2, entries };
@@ -16194,7 +14742,1470 @@ var LedgerStoreService = class {
 };
 var ledgerStore = new LedgerStoreService();
 
+// server/services/customerNotificationStore.ts
+function toIso6(value) {
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+function toIsoOrNull(value) {
+  if (!value) return null;
+  return toIso6(value);
+}
+function sanitizeActionUrl(url) {
+  if (!url || typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!/^\/app(\/[a-z0-9-]+)*(\?[a-zA-Z0-9_=&-]+)?$/i.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+function formatNairaFromKobo(kobo) {
+  const naira = kobo / 100;
+  return `\u20A6${naira.toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
+}
+function mapNotificationRow(row) {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    category: row.category,
+    severity: row.severity,
+    title: row.title,
+    message: row.message,
+    actionUrl: row.action_url,
+    reference: row.reference,
+    metadata: row.metadata || {},
+    isRead: Boolean(row.is_read),
+    readAt: toIsoOrNull(row.read_at),
+    emailStatus: row.email_status,
+    createdAt: toIso6(row.created_at)
+  };
+}
+function defaultPreferences(userId) {
+  return {
+    userId,
+    emailWalletAlerts: true,
+    emailLoanAlerts: true,
+    emailBillReceipts: true,
+    emailInvestmentAlerts: true,
+    emailKycSecurityAlerts: true,
+    inAppEnabled: true,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function mapPreferenceRow(row) {
+  return {
+    userId: row.user_id,
+    emailWalletAlerts: Boolean(row.email_wallet_alerts),
+    emailLoanAlerts: Boolean(row.email_loan_alerts),
+    emailBillReceipts: Boolean(row.email_bill_receipts),
+    emailInvestmentAlerts: Boolean(row.email_investment_alerts),
+    emailKycSecurityAlerts: Boolean(row.email_kyc_security_alerts),
+    inAppEnabled: Boolean(row.in_app_enabled),
+    updatedAt: toIso6(row.updated_at)
+  };
+}
+var CustomerNotificationStoreService = class {
+  constructor() {
+    this.memNotifications = /* @__PURE__ */ new Map();
+    this.memPreferences = /* @__PURE__ */ new Map();
+  }
+  async getPreferences(userId) {
+    if (isDatabaseConfigured()) {
+      const res = await query(
+        "SELECT * FROM customer_notification_preferences WHERE user_id = $1 LIMIT 1",
+        [userId]
+      );
+      if (res.rows[0]) {
+        return mapPreferenceRow(res.rows[0]);
+      }
+      const defaults = defaultPreferences(userId);
+      await query(
+        `INSERT INTO customer_notification_preferences
+           (user_id, email_wallet_alerts, email_loan_alerts, email_bill_receipts, email_investment_alerts, email_kyc_security_alerts, in_app_enabled, updated_at)
+         VALUES ($1, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, $2)
+         ON CONFLICT (user_id) DO NOTHING`,
+        [userId, defaults.updatedAt]
+      );
+      return defaults;
+    }
+    let existing = this.memPreferences.get(userId);
+    if (!existing) {
+      existing = defaultPreferences(userId);
+      this.memPreferences.set(userId, existing);
+    }
+    return { ...existing };
+  }
+  async updatePreferences(userId, patch) {
+    const current = await this.getPreferences(userId);
+    const updated = {
+      userId,
+      emailWalletAlerts: typeof patch.emailWalletAlerts === "boolean" ? patch.emailWalletAlerts : current.emailWalletAlerts,
+      emailLoanAlerts: typeof patch.emailLoanAlerts === "boolean" ? patch.emailLoanAlerts : current.emailLoanAlerts,
+      emailBillReceipts: typeof patch.emailBillReceipts === "boolean" ? patch.emailBillReceipts : current.emailBillReceipts,
+      emailInvestmentAlerts: typeof patch.emailInvestmentAlerts === "boolean" ? patch.emailInvestmentAlerts : current.emailInvestmentAlerts,
+      emailKycSecurityAlerts: typeof patch.emailKycSecurityAlerts === "boolean" ? patch.emailKycSecurityAlerts : current.emailKycSecurityAlerts,
+      inAppEnabled: typeof patch.inAppEnabled === "boolean" ? patch.inAppEnabled : current.inAppEnabled,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    if (isDatabaseConfigured()) {
+      await query(
+        `INSERT INTO customer_notification_preferences
+           (user_id, email_wallet_alerts, email_loan_alerts, email_bill_receipts, email_investment_alerts, email_kyc_security_alerts, in_app_enabled, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (user_id) DO UPDATE SET
+           email_wallet_alerts = EXCLUDED.email_wallet_alerts,
+           email_loan_alerts = EXCLUDED.email_loan_alerts,
+           email_bill_receipts = EXCLUDED.email_bill_receipts,
+           email_investment_alerts = EXCLUDED.email_investment_alerts,
+           email_kyc_security_alerts = EXCLUDED.email_kyc_security_alerts,
+           in_app_enabled = EXCLUDED.in_app_enabled,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          updated.userId,
+          updated.emailWalletAlerts,
+          updated.emailLoanAlerts,
+          updated.emailBillReceipts,
+          updated.emailInvestmentAlerts,
+          updated.emailKycSecurityAlerts,
+          updated.inAppEnabled,
+          updated.updatedAt
+        ]
+      );
+      return updated;
+    }
+    this.memPreferences.set(userId, updated);
+    return { ...updated };
+  }
+  shouldSendEmailForCategory(category, prefs) {
+    switch (category) {
+      case "WALLET" /* WALLET */:
+      case "SAVINGS" /* SAVINGS */:
+        return prefs.emailWalletAlerts;
+      case "LOANS" /* LOANS */:
+        return prefs.emailLoanAlerts;
+      case "BILLS" /* BILLS */:
+        return prefs.emailBillReceipts;
+      case "INVESTMENTS" /* INVESTMENTS */:
+        return prefs.emailInvestmentAlerts;
+      case "KYC" /* KYC */:
+      case "SECURITY" /* SECURITY */:
+        return prefs.emailKycSecurityAlerts;
+      default:
+        return true;
+    }
+  }
+  /**
+   * Persists an in-app notification and optionally dispatches a transactional email receipt/alert.
+   * Never throws to financial callers so core ledger transactions are never disrupted.
+   */
+  async dispatch(input) {
+    try {
+      const prefs = await this.getPreferences(input.userId);
+      const safeActionUrl = sanitizeActionUrl(input.actionUrl);
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      let emailStatus = null;
+      if (input.email && this.shouldSendEmailForCategory(input.category, prefs)) {
+        const user = await userStore.findById(input.userId);
+        if (user && user.email) {
+          if (input.email.kind === "receipt") {
+            let availableBalanceKobo = input.email.availableBalanceKobo;
+            if (typeof availableBalanceKobo !== "number" || !Number.isFinite(availableBalanceKobo)) {
+              const wallet = await ledgerStore.findCustomerWallet(input.userId);
+              if (wallet) {
+                availableBalanceKobo = Math.max(0, wallet.balanceKobo - wallet.holdKobo);
+              }
+            }
+            const availableBalanceFormatted = typeof availableBalanceKobo === "number" && Number.isFinite(availableBalanceKobo) ? formatNairaFromKobo(Math.max(0, availableBalanceKobo)) : void 0;
+            emailStatus = await notifyTransactionReceipt({
+              email: user.email,
+              firstName: user.firstName,
+              heading: input.title,
+              summary: input.message,
+              reference: input.reference || "N/A",
+              amountFormatted: formatNairaFromKobo(input.email.amountKobo),
+              availableBalanceFormatted,
+              directionLabel: input.email.directionLabel,
+              counterparty: input.email.counterparty,
+              token: input.email.token,
+              occurredAt: now,
+              actionPath: safeActionUrl || "/app/statements",
+              idempotencyKey: input.email.idempotencyKey
+            });
+          } else {
+            const availableBalanceFormatted = typeof input.email.availableBalanceKobo === "number" && Number.isFinite(input.email.availableBalanceKobo) ? formatNairaFromKobo(Math.max(0, input.email.availableBalanceKobo)) : void 0;
+            emailStatus = await notifyAccountAlert({
+              email: user.email,
+              firstName: user.firstName,
+              heading: input.title,
+              summary: input.message,
+              reference: input.reference,
+              statusLabel: input.email.statusLabel,
+              availableBalanceFormatted,
+              occurredAt: now,
+              actionPath: safeActionUrl || "/app",
+              idempotencyKey: input.email.idempotencyKey
+            });
+          }
+        }
+      }
+      const mustDeliverInApp = prefs.inAppEnabled || input.category === "SECURITY" /* SECURITY */ || input.category === "KYC" /* KYC */;
+      if (!mustDeliverInApp) {
+        return null;
+      }
+      const record = {
+        id: CryptoService.generateId("ntf", 10),
+        userId: input.userId,
+        category: input.category,
+        severity: input.severity || "INFO" /* INFO */,
+        title: input.title.trim().slice(0, 140),
+        message: input.message.trim().slice(0, 500),
+        actionUrl: safeActionUrl,
+        reference: input.reference ? input.reference.trim().slice(0, 100) : null,
+        metadata: input.metadata || {},
+        isRead: false,
+        readAt: null,
+        emailStatus,
+        createdAt: now
+      };
+      if (isDatabaseConfigured()) {
+        await query(
+          `INSERT INTO customer_notifications
+             (id, user_id, category, severity, title, message, action_url, reference, metadata, is_read, read_at, email_status, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, FALSE, NULL, $10, $11)`,
+          [
+            record.id,
+            record.userId,
+            record.category,
+            record.severity,
+            record.title,
+            record.message,
+            record.actionUrl,
+            record.reference,
+            JSON.stringify(record.metadata),
+            record.emailStatus,
+            record.createdAt
+          ]
+        );
+        return record;
+      }
+      this.memNotifications.set(record.id, record);
+      return { ...record };
+    } catch (err) {
+      console.error(
+        "[NOTIFICATION_STORE] dispatch failed:",
+        err instanceof Error ? err.message : "unknown_error"
+      );
+      return null;
+    }
+  }
+  async listForUser(userId, opts = {}) {
+    const safeLimit = Math.min(Math.max(1, Number(opts.limit) || 30), 100);
+    const preferences = await this.getPreferences(userId);
+    if (isDatabaseConfigured()) {
+      const where = ["user_id = $1"];
+      const values = [userId];
+      if (opts.unreadOnly) {
+        where.push("is_read = FALSE");
+      }
+      if (opts.category) {
+        values.push(opts.category);
+        where.push(`category = $${values.length}`);
+      }
+      values.push(safeLimit);
+      const [rowsRes, countRes] = await Promise.all([
+        query(
+          `SELECT * FROM customer_notifications
+            WHERE ${where.join(" AND ")}
+            ORDER BY created_at DESC
+            LIMIT $${values.length}`,
+          values
+        ),
+        query(
+          "SELECT COUNT(*) AS cnt FROM customer_notifications WHERE user_id = $1 AND is_read = FALSE",
+          [userId]
+        )
+      ]);
+      return {
+        notifications: rowsRes.rows.map(mapNotificationRow),
+        unreadCount: Number(countRes.rows[0]?.cnt || 0),
+        preferences
+      };
+    }
+    const allUser = Array.from(this.memNotifications.values()).filter((n) => n.userId === userId).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const unreadCount = allUser.filter((n) => !n.isRead).length;
+    const filtered = allUser.filter((n) => {
+      if (opts.unreadOnly && n.isRead) return false;
+      if (opts.category && n.category !== opts.category) return false;
+      return true;
+    }).slice(0, safeLimit).map((n) => ({ ...n }));
+    return { notifications: filtered, unreadCount, preferences };
+  }
+  async markRead(userId, notificationId) {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    if (isDatabaseConfigured()) {
+      const res = await query(
+        `UPDATE customer_notifications
+            SET is_read = TRUE,
+                read_at = COALESCE(read_at, $3)
+          WHERE id = $1 AND user_id = $2
+          RETURNING *`,
+        [notificationId, userId, now]
+      );
+      return res.rows[0] ? mapNotificationRow(res.rows[0]) : null;
+    }
+    const existing = this.memNotifications.get(notificationId);
+    if (!existing || existing.userId !== userId) return null;
+    existing.isRead = true;
+    existing.readAt = existing.readAt || now;
+    return { ...existing };
+  }
+  async markAllRead(userId) {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    if (isDatabaseConfigured()) {
+      const res = await query(
+        `UPDATE customer_notifications
+            SET is_read = TRUE,
+                read_at = $2
+          WHERE user_id = $1 AND is_read = FALSE`,
+        [userId, now]
+      );
+      return res.rowCount || 0;
+    }
+    let updated = 0;
+    for (const item of this.memNotifications.values()) {
+      if (item.userId === userId && !item.isRead) {
+        item.isRead = true;
+        item.readAt = now;
+        updated += 1;
+      }
+    }
+    return updated;
+  }
+  resetForTests() {
+    if (process.env.NODE_ENV === "production") return;
+    this.memNotifications.clear();
+    this.memPreferences.clear();
+  }
+};
+var customerNotificationStore = new CustomerNotificationStoreService();
+
+// server/routes/webauthn.ts
+var webauthnRouter = (0, import_express6.Router)();
+var DEFAULT_RP_NAME = "Beyond Financials";
+function setPrivateNoStore(res) {
+  res.setHeader("Cache-Control", "no-store, private");
+}
+function resolveWebAuthnContext(req) {
+  const rpName = (process.env.WEBAUTHN_RP_NAME || DEFAULT_RP_NAME).trim() || DEFAULT_RP_NAME;
+  const envOrigin = (process.env.WEBAUTHN_ORIGIN || "").trim();
+  const envRpId = (process.env.WEBAUTHN_RP_ID || "").trim();
+  const envTopOrigins = (process.env.WEBAUTHN_TOP_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (envOrigin) {
+    try {
+      const parsed = new URL(envOrigin);
+      return {
+        rpName,
+        rpID: envRpId || parsed.hostname,
+        expectedOrigin: parsed.origin,
+        ...envTopOrigins.length > 0 ? { expectedTopOrigin: envTopOrigins } : {}
+      };
+    } catch {
+    }
+  }
+  const isProxyTrusted3 = (() => {
+    if (Boolean(process.env.VERCEL)) return true;
+    try {
+      return Boolean(req.app?.get?.("trust proxy"));
+    } catch {
+      return false;
+    }
+  })();
+  const VALID_HOST_PATTERN2 = /^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+)(?::\d{1,5})?$/i;
+  const extractValidHost = (candidate) => {
+    if (!candidate) return "";
+    const first = candidate.split(",")[0].trim().toLowerCase();
+    return first && VALID_HOST_PATTERN2.test(first) ? first : "";
+  };
+  const trustedForwardedHost = isProxyTrusted3 ? extractValidHost(req.get("x-forwarded-host")) : "";
+  const directHost = extractValidHost(req.get("host"));
+  const cleanHost = trustedForwardedHost || directHost || "localhost:3000";
+  const hostnameOnly = cleanHost.startsWith("[") ? cleanHost.slice(0, cleanHost.indexOf("]") + 1) : cleanHost.split(":")[0];
+  const isLocalHost = hostnameOnly === "localhost" || hostnameOnly === "127.0.0.1" || hostnameOnly === "[::1]";
+  const rawForwardedProto = isProxyTrusted3 ? req.get("x-forwarded-proto") : void 0;
+  const rawProto = (rawForwardedProto || (req.secure ? "https" : req.protocol) || (isLocalHost ? "http" : "https")).split(",")[0].trim().toLowerCase();
+  const protocol = isLocalHost && rawProto === "http" ? "http" : "https";
+  const expectedOrigin = `${protocol}://${cleanHost}`;
+  const rpID = envRpId || hostnameOnly.replace(/^\[|\]$/g, "");
+  return {
+    rpName,
+    rpID,
+    expectedOrigin,
+    ...envTopOrigins.length > 0 ? { expectedTopOrigin: envTopOrigins } : {}
+  };
+}
+function inferDefaultDeviceName(userAgent, attachment) {
+  const ua = (userAgent || "").toLowerCase();
+  if (ua.includes("iphone")) return "iPhone Face ID / Touch ID";
+  if (ua.includes("ipad")) return "iPad Biometric Passkey";
+  if (ua.includes("macintosh") || ua.includes("mac os")) return "Mac Touch ID Passkey";
+  if (ua.includes("android")) return "Android Biometric Passkey";
+  if (ua.includes("windows")) return "Windows Hello Passkey";
+  if (ua.includes("linux")) return "Linux Platform Passkey";
+  return attachment === "platform" ? "Device Biometric Passkey" : "Security Key / Passkey";
+}
+function sanitizeDeviceName(raw, fallback) {
+  if (typeof raw !== "string") return fallback;
+  const cleaned = raw.replace(/\s+/g, " ").trim();
+  if (cleaned.length < 2) return fallback;
+  return cleaned.slice(0, 80);
+}
+webauthnRouter.get(
+  "/credentials",
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user) {
+        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+      }
+      const credentials = await webauthnStore.listUserCredentials(req.user.id);
+      res.json({
+        success: true,
+        data: {
+          credentials: credentials.map(toPublicWebAuthnCredential),
+          maxCredentials: MAX_CREDENTIALS_PER_USER
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.post(
+  "/register/options",
+  requireAuth,
+  webauthnRegisterRateLimiter,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user) {
+        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+      }
+      const existing = await webauthnStore.listUserCredentials(req.user.id);
+      if (existing.length >= MAX_CREDENTIALS_PER_USER) {
+        throw new AppError(
+          `You can register up to ${MAX_CREDENTIALS_PER_USER} biometric passkeys per account. Please remove an unused device first.`,
+          400,
+          "WEBAUTHN_CREDENTIAL_LIMIT_REACHED"
+        );
+      }
+      const rawAttachment = typeof req.body?.attachment === "string" ? req.body.attachment.trim().toLowerCase() : "platform";
+      const attachment = rawAttachment === "any" ? "any" : "platform";
+      const ctx = resolveWebAuthnContext(req);
+      const options = await (0, import_server.generateRegistrationOptions)({
+        rpName: ctx.rpName,
+        rpID: ctx.rpID,
+        userID: new Uint8Array(Buffer.from(req.user.id, "utf8")),
+        userName: req.user.email,
+        userDisplayName: `${req.user.firstName} ${req.user.lastName}`.trim(),
+        attestationType: "none",
+        timeout: 6e4,
+        excludeCredentials: existing.map((cred) => ({
+          id: cred.credentialId,
+          transports: cred.transports
+        })),
+        authenticatorSelection: {
+          ...attachment === "platform" ? { authenticatorAttachment: "platform" } : {},
+          residentKey: "preferred",
+          userVerification: "required"
+        }
+      });
+      const challengeRecord = await webauthnStore.createChallenge({
+        userId: req.user.id,
+        purpose: "REGISTRATION",
+        challenge: options.challenge,
+        rpId: ctx.rpID,
+        expectedOrigin: ctx.expectedOrigin
+      });
+      res.json({
+        success: true,
+        data: {
+          challengeId: challengeRecord.id,
+          options
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.post(
+  "/register/verify",
+  requireAuth,
+  webauthnRegisterRateLimiter,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user) {
+        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+      }
+      const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId.trim() : "";
+      const response = req.body?.response;
+      if (!challengeId || !response || typeof response !== "object" || typeof response.id !== "string") {
+        throw new AppError(
+          "A valid WebAuthn registration response and challengeId are required.",
+          400,
+          "WEBAUTHN_INVALID_PAYLOAD"
+        );
+      }
+      const challengeRecord = await webauthnStore.consumeChallenge(
+        challengeId,
+        "REGISTRATION",
+        req.user.id
+      );
+      if (!challengeRecord) {
+        throw new AppError(
+          "Biometric registration challenge expired or already used. Please try again.",
+          400,
+          "WEBAUTHN_CHALLENGE_EXPIRED"
+        );
+      }
+      const ctx = resolveWebAuthnContext(req);
+      let verification;
+      try {
+        verification = await (0, import_server.verifyRegistrationResponse)({
+          response,
+          expectedChallenge: challengeRecord.challenge,
+          expectedOrigin: challengeRecord.expectedOrigin,
+          expectedRPID: challengeRecord.rpId,
+          requireUserVerification: true,
+          ...ctx.expectedTopOrigin ? { expectedTopOrigin: ctx.expectedTopOrigin } : {}
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Cryptographic attestation check failed.";
+        throw new AppError(
+          `Biometric registration verification failed: ${msg}`,
+          400,
+          "WEBAUTHN_REGISTRATION_FAILED"
+        );
+      }
+      if (!verification.verified || !verification.registrationInfo) {
+        throw new AppError(
+          "Biometric registration could not be verified.",
+          400,
+          "WEBAUTHN_REGISTRATION_FAILED"
+        );
+      }
+      const {
+        credential,
+        credentialDeviceType,
+        credentialBackedUp,
+        aaguid
+      } = verification.registrationInfo;
+      const existing = await webauthnStore.findByCredentialId(credential.id);
+      if (existing) {
+        throw new AppError(
+          "This biometric credential is already registered.",
+          409,
+          "WEBAUTHN_CREDENTIAL_EXISTS"
+        );
+      }
+      const attachment = typeof response.authenticatorAttachment === "string" ? response.authenticatorAttachment : "platform";
+      const userAgent = req.headers["user-agent"];
+      const clientIp = req.ip || req.socket.remoteAddress;
+      const deviceName = sanitizeDeviceName(
+        req.body?.deviceName,
+        inferDefaultDeviceName(userAgent, attachment)
+      );
+      const saved = await webauthnStore.saveCredential({
+        userId: req.user.id,
+        credentialId: credential.id,
+        publicKey: credential.publicKey,
+        counter: credential.counter,
+        deviceName,
+        authenticatorAttachment: attachment,
+        credentialDeviceType,
+        credentialBackedUp,
+        transports: credential.transports || response.response?.transports || [],
+        aaguid
+      });
+      await userStore.recordSecurityEvent(
+        "WEBAUTHN_CREDENTIAL_REGISTERED",
+        req.user.id,
+        req.user.id,
+        clientIp,
+        userAgent,
+        {
+          credentialRecordId: saved.id,
+          deviceName: saved.deviceName,
+          deviceType: saved.credentialDeviceType,
+          backedUp: saved.credentialBackedUp
+        }
+      );
+      await customerNotificationStore.dispatch({
+        userId: req.user.id,
+        category: "SECURITY" /* SECURITY */,
+        severity: "INFO" /* INFO */,
+        title: "Biometric Passkey Registered",
+        message: `"${saved.deviceName}" was added for biometric sign-in on your Beyond Financials account.`,
+        actionUrl: "/app/security"
+      });
+      res.status(201).json({
+        success: true,
+        message: `Biometric passkey "${saved.deviceName}" registered successfully.`,
+        data: {
+          credential: toPublicWebAuthnCredential(saved)
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.patch(
+  "/credentials/:credentialRecordId",
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user) {
+        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+      }
+      const rawName = typeof req.body?.deviceName === "string" ? req.body.deviceName.replace(/\s+/g, " ").trim() : "";
+      if (rawName.length < 2 || rawName.length > 80) {
+        throw new AppError("Device name must be between 2 and 80 characters.", 400, "INVALID_DEVICE_NAME");
+      }
+      const updated = await webauthnStore.renameCredential(
+        req.user.id,
+        req.params.credentialRecordId,
+        rawName
+      );
+      if (!updated) {
+        throw new AppError("Biometric passkey not found.", 404, "WEBAUTHN_CREDENTIAL_NOT_FOUND");
+      }
+      res.json({
+        success: true,
+        message: "Biometric passkey renamed.",
+        data: { credential: toPublicWebAuthnCredential(updated) },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.delete(
+  "/credentials/:credentialRecordId",
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      if (!req.user) {
+        throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+      }
+      const removed = await webauthnStore.deleteCredential(
+        req.user.id,
+        req.params.credentialRecordId
+      );
+      if (!removed) {
+        throw new AppError("Biometric passkey not found.", 404, "WEBAUTHN_CREDENTIAL_NOT_FOUND");
+      }
+      const clientIp = req.ip || req.socket.remoteAddress;
+      const userAgent = req.headers["user-agent"];
+      await userStore.recordSecurityEvent(
+        "WEBAUTHN_CREDENTIAL_REVOKED",
+        req.user.id,
+        req.user.id,
+        clientIp,
+        userAgent,
+        {
+          credentialRecordId: removed.id,
+          deviceName: removed.deviceName
+        }
+      );
+      await customerNotificationStore.dispatch({
+        userId: req.user.id,
+        category: "SECURITY" /* SECURITY */,
+        severity: "WARNING" /* WARNING */,
+        title: "Biometric Passkey Removed",
+        message: `"${removed.deviceName}" was removed from biometric sign-in on your account.`,
+        actionUrl: "/app/security"
+      });
+      res.json({
+        success: true,
+        message: `Biometric passkey "${removed.deviceName}" removed.`,
+        data: { removedId: removed.id },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.post(
+  "/login/options",
+  loginRateLimiter,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+      let scopedUserId = null;
+      let allowCredentials;
+      if (rawEmail && CryptoService.isValidEmail(rawEmail)) {
+        const normalizedEmail = CryptoService.normalizeEmail(rawEmail);
+        const user = await userStore.findByEmail(normalizedEmail);
+        if (user) {
+          const creds = await webauthnStore.listUserCredentials(user.id);
+          if (creds.length > 0) {
+            scopedUserId = user.id;
+            allowCredentials = creds.map((cred) => ({
+              id: cred.credentialId,
+              transports: cred.transports
+            }));
+          }
+        }
+      }
+      const ctx = resolveWebAuthnContext(req);
+      const options = await (0, import_server.generateAuthenticationOptions)({
+        rpID: ctx.rpID,
+        timeout: 6e4,
+        userVerification: "required",
+        ...allowCredentials ? { allowCredentials } : {}
+      });
+      const challengeRecord = await webauthnStore.createChallenge({
+        userId: scopedUserId,
+        purpose: "AUTHENTICATION",
+        challenge: options.challenge,
+        rpId: ctx.rpID,
+        expectedOrigin: ctx.expectedOrigin
+      });
+      res.json({
+        success: true,
+        data: {
+          challengeId: challengeRecord.id,
+          options
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+webauthnRouter.post(
+  "/login/verify",
+  loginRateLimiter,
+  async (req, res, next) => {
+    try {
+      setPrivateNoStore(res);
+      const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId.trim() : "";
+      const response = req.body?.response;
+      if (!challengeId || !response || typeof response !== "object" || typeof response.id !== "string") {
+        throw new AppError(
+          "A valid WebAuthn authentication assertion and challengeId are required.",
+          400,
+          "WEBAUTHN_INVALID_PAYLOAD"
+        );
+      }
+      const clientIp = req.ip || req.socket.remoteAddress;
+      const userAgent = req.headers["user-agent"];
+      const challengeRecord = await webauthnStore.consumeChallenge(challengeId, "AUTHENTICATION");
+      if (!challengeRecord) {
+        await userStore.recordSecurityEvent(
+          "WEBAUTHN_LOGIN_FAILURE",
+          null,
+          null,
+          clientIp,
+          userAgent,
+          { reason: "Challenge expired or already consumed" }
+        );
+        throw new AppError(
+          "Biometric sign-in challenge expired. Please try again.",
+          401,
+          "WEBAUTHN_CHALLENGE_EXPIRED"
+        );
+      }
+      const credentialRecord = await webauthnStore.findByCredentialId(response.id);
+      if (!credentialRecord) {
+        await userStore.recordSecurityEvent(
+          "WEBAUTHN_LOGIN_FAILURE",
+          null,
+          null,
+          clientIp,
+          userAgent,
+          { reason: "Unknown credential ID" }
+        );
+        throw new AppError(
+          "Biometric credential not recognized. Sign in with your password and register this device in Security settings.",
+          401,
+          "WEBAUTHN_CREDENTIAL_UNKNOWN"
+        );
+      }
+      if (challengeRecord.userId && challengeRecord.userId !== credentialRecord.userId) {
+        await userStore.recordSecurityEvent(
+          "WEBAUTHN_LOGIN_FAILURE",
+          null,
+          credentialRecord.userId,
+          clientIp,
+          userAgent,
+          { reason: "Credential user mismatch against scoped challenge" }
+        );
+        throw new AppError("Biometric authentication failed.", 401, "WEBAUTHN_AUTH_FAILED");
+      }
+      const user = await userStore.findById(credentialRecord.userId);
+      if (!user) {
+        throw new AppError("Biometric authentication failed.", 401, "WEBAUTHN_AUTH_FAILED");
+      }
+      if (user.status === "SUSPENDED" /* SUSPENDED */) {
+        throw new AppError(
+          "Your account has been suspended. Please contact Beyond Financials compliance support.",
+          403,
+          "ACCOUNT_SUSPENDED"
+        );
+      }
+      if (user.status === "DEACTIVATED" /* DEACTIVATED */) {
+        throw new AppError("This account has been deactivated.", 403, "ACCOUNT_DEACTIVATED");
+      }
+      if (user.status === "PENDING_VERIFICATION" /* PENDING_VERIFICATION */) {
+        throw new AppError(
+          "Please verify your account before signing in.",
+          403,
+          "ACCOUNT_PENDING_VERIFICATION"
+        );
+      }
+      const lockStatus = await userStore.isAccountLocked(user);
+      if (lockStatus.isLocked) {
+        throw new AppError(
+          `Account temporarily locked due to multiple failed login attempts. Please try again in ${lockStatus.remainingMinutes || 15} minutes.`,
+          423,
+          "ACCOUNT_LOCKED"
+        );
+      }
+      const ctx = resolveWebAuthnContext(req);
+      let verification;
+      try {
+        verification = await (0, import_server.verifyAuthenticationResponse)({
+          response,
+          expectedChallenge: challengeRecord.challenge,
+          expectedOrigin: challengeRecord.expectedOrigin,
+          expectedRPID: challengeRecord.rpId,
+          requireUserVerification: true,
+          ...ctx.expectedTopOrigin ? { expectedTopOrigin: ctx.expectedTopOrigin } : {},
+          credential: {
+            id: credentialRecord.credentialId,
+            publicKey: new Uint8Array(Buffer.from(credentialRecord.publicKeyBase64Url, "base64url")),
+            counter: credentialRecord.counter,
+            transports: credentialRecord.transports
+          }
+        });
+      } catch (err) {
+        await userStore.recordFailedLogin(user, clientIp, userAgent);
+        await userStore.recordSecurityEvent(
+          "WEBAUTHN_LOGIN_FAILURE",
+          user.id,
+          user.id,
+          clientIp,
+          userAgent,
+          {
+            credentialRecordId: credentialRecord.id,
+            reason: err instanceof Error ? err.message : "Signature verification failed"
+          }
+        );
+        throw new AppError(
+          "Biometric verification failed. Please try again or sign in with your password.",
+          401,
+          "WEBAUTHN_AUTH_FAILED"
+        );
+      }
+      if (!verification.verified) {
+        await userStore.recordFailedLogin(user, clientIp, userAgent);
+        throw new AppError("Biometric authentication failed.", 401, "WEBAUTHN_AUTH_FAILED");
+      }
+      await webauthnStore.recordCredentialUsage(
+        credentialRecord.id,
+        verification.authenticationInfo.newCounter,
+        verification.authenticationInfo.credentialBackedUp
+      );
+      await userStore.recordSuccessfulLogin(user, clientIp, userAgent);
+      await userStore.recordSecurityEvent(
+        "WEBAUTHN_LOGIN_SUCCESS",
+        user.id,
+        user.id,
+        clientIp,
+        userAgent,
+        {
+          credentialRecordId: credentialRecord.id,
+          deviceName: credentialRecord.deviceName,
+          userVerified: verification.authenticationInfo.userVerified
+        }
+      );
+      const isBrowser = isBrowserAuthRequest(req);
+      const authTransport = isBrowser ? "cookie" : "bearer";
+      const previousCookieToken = extractSessionCookie(req);
+      const { session, rawToken } = await userStore.createSession(user.id, clientIp, userAgent, {
+        authTransport,
+        revokePreviousRawToken: previousCookieToken
+      });
+      const publicProfile = userStore.toPublicProfile(user);
+      if (isBrowser) {
+        setSessionCookie(req, res, rawToken, session.expiresAt);
+      }
+      res.json({
+        success: true,
+        message: "Biometric sign-in successful.",
+        data: {
+          user: publicProfile,
+          session: isBrowser ? {
+            sessionId: session.id,
+            expiresAt: session.expiresAt,
+            absoluteExpiresAt: session.absoluteExpiresAt,
+            createdAt: session.createdAt,
+            authTransport: "cookie"
+          } : {
+            sessionId: rawToken,
+            publicSessionId: session.id,
+            expiresAt: session.expiresAt,
+            absoluteExpiresAt: session.absoluteExpiresAt,
+            createdAt: session.createdAt,
+            authTransport: "bearer"
+          },
+          ...isBrowser ? { csrfToken: session.csrfToken } : {},
+          authenticationMethod: "webauthn",
+          deviceName: credentialRecord.deviceName
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// server/routes/kyc.ts
+var import_express7 = require("express");
+var kycRouter = (0, import_express7.Router)();
+var VALID_GENDERS = /* @__PURE__ */ new Set(["FEMALE", "MALE", "OTHER", "PREFER_NOT_TO_SAY"]);
+var kycActionRateLimiter = createDistributedRateLimiter({
+  scope: "kyc:action",
+  windowMs: 15 * 60 * 1e3,
+  maxRequests: 25,
+  windowMsEnvVar: "RATE_LIMIT_KYC_WINDOW_MS",
+  maxRequestsEnvVar: "RATE_LIMIT_KYC_MAX",
+  keyGenerator: buildUserOrHashedIpSubject,
+  errorCode: "KYC_RATE_LIMITED",
+  failureMode: "fail-closed",
+  message: "Too many KYC verification requests. Please wait a few minutes before trying again."
+});
+function validateDateOfBirth(raw) {
+  if (typeof raw !== "string") {
+    throw new AppError("Date of birth is required (YYYY-MM-DD).", 400, "INVALID_DOB");
+  }
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    throw new AppError("Date of birth must be in YYYY-MM-DD format.", 400, "INVALID_DOB");
+  }
+  const [yearStr, monthStr, dayStr] = trimmed.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
+    throw new AppError("Date of birth is not a valid calendar date.", 400, "INVALID_DOB");
+  }
+  const today = /* @__PURE__ */ new Date();
+  let age = today.getUTCFullYear() - year;
+  const monthDiff = today.getUTCMonth() + 1 - month;
+  if (monthDiff < 0 || monthDiff === 0 && today.getUTCDate() < day) {
+    age -= 1;
+  }
+  if (age < 18) {
+    throw new AppError(
+      "You must be at least 18 years old to complete Beyond Financials KYC verification.",
+      400,
+      "UNDERAGE_APPLICANT"
+    );
+  }
+  if (age > 120) {
+    throw new AppError("Please enter a valid date of birth.", 400, "INVALID_DOB");
+  }
+  return trimmed;
+}
+function requireTrimmedString(value, fieldLabel, minLen, maxLen) {
+  if (typeof value !== "string") {
+    throw new AppError(`${fieldLabel} is required.`, 400, "VALIDATION_ERROR");
+  }
+  const trimmed = value.trim();
+  if (trimmed.length < minLen || trimmed.length > maxLen) {
+    throw new AppError(
+      `${fieldLabel} must be between ${minLen} and ${maxLen} characters.`,
+      400,
+      "VALIDATION_ERROR"
+    );
+  }
+  return trimmed;
+}
+kycRouter.use(requireAuth);
+kycRouter.get(
+  "/status",
+  requirePermission("KYC_READ_OWN" /* KYC_READ_OWN */),
+  async (req, res, next) => {
+    try {
+      const dossier = await kycStore.getCustomerDossier(req.user.id);
+      return res.json({
+        success: true,
+        data: dossier,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+kycRouter.put(
+  "/tier-1",
+  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
+  async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const dateOfBirth = validateDateOfBirth(body.dateOfBirth);
+      const rawGender = typeof body.gender === "string" ? body.gender.trim().toUpperCase() : "";
+      if (!VALID_GENDERS.has(rawGender)) {
+        throw new AppError(
+          "Gender must be one of FEMALE, MALE, OTHER, or PREFER_NOT_TO_SAY.",
+          400,
+          "INVALID_GENDER"
+        );
+      }
+      const nationality = typeof body.nationality === "string" && body.nationality.trim() ? body.nationality.trim().toUpperCase() : "NG";
+      if (!/^[A-Z]{2}$/.test(nationality)) {
+        throw new AppError("Nationality must be a 2-letter ISO country code (e.g. NG).", 400, "INVALID_NATIONALITY");
+      }
+      const residentialAddress = requireTrimmedString(body.residentialAddress, "Residential address", 5, 200);
+      const city = requireTrimmedString(body.city, "City", 2, 80);
+      const state = requireTrimmedString(body.state, "State", 2, 80);
+      const occupation = requireTrimmedString(body.occupation, "Occupation", 2, 100);
+      const sourceOfFunds = requireTrimmedString(body.sourceOfFunds, "Source of funds", 2, 100);
+      let postalCode;
+      if (body.postalCode !== void 0 && body.postalCode !== null && String(body.postalCode).trim() !== "") {
+        postalCode = requireTrimmedString(String(body.postalCode), "Postal code", 2, 20);
+      }
+      const dossier = await kycStore.updateTier1Profile(
+        req.user.id,
+        {
+          dateOfBirth,
+          gender: rawGender,
+          nationality,
+          residentialAddress,
+          city,
+          state,
+          postalCode,
+          occupation,
+          sourceOfFunds
+        },
+        req.ip,
+        req.headers["user-agent"]
+      );
+      return res.json({
+        success: true,
+        message: "Tier 1 personal and residency profile saved.",
+        data: dossier,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+kycRouter.post(
+  "/identity",
+  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
+  kycActionRateLimiter,
+  async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const type = typeof body.type === "string" ? body.type.trim().toUpperCase() : "";
+      if (type !== "BVN" && type !== "NIN") {
+        throw new AppError("Identity verification type must be BVN or NIN.", 400, "INVALID_IDENTITY_TYPE");
+      }
+      if (body.consentAccepted !== true) {
+        throw new AppError(
+          "You must accept identity verification consent before submitting your BVN or NIN.",
+          400,
+          "CONSENT_REQUIRED"
+        );
+      }
+      if (typeof body.identityNumber !== "string") {
+        throw new AppError(`${type} must be an 11-digit number.`, 400, "INVALID_IDENTITY_NUMBER");
+      }
+      const cleaned = body.identityNumber.replace(/\D/g, "");
+      if (!/^\d{11}$/.test(cleaned)) {
+        throw new AppError(`${type} must be exactly 11 numeric digits.`, 400, "INVALID_IDENTITY_NUMBER");
+      }
+      try {
+        const result = await kycStore.submitIdentityNumber(req.user.id, {
+          type,
+          identityNumber: cleaned
+        });
+        return res.status(result.verification.status === "FAILED" ? 422 : 200).json({
+          success: result.verification.status !== "FAILED",
+          message: result.verification.status === "FAILED" ? result.verification.failureReason || `${type} verification could not be completed.` : result.verification.status === "VERIFIED" ? `${type} verified successfully.` : `${type} encrypted and queued for compliance verification.`,
+          data: result,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Unable to process identity number.";
+        if (msg.includes("already associated")) {
+          throw new AppError(msg, 409, "IDENTITY_ALREADY_IN_USE");
+        }
+        throw new AppError(msg, 400, "IDENTITY_SUBMISSION_ERROR");
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+kycRouter.post(
+  "/documents",
+  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
+  kycActionRateLimiter,
+  async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const documentType = typeof body.documentType === "string" ? body.documentType.trim().toUpperCase() : "";
+      if (!VALID_KYC_DOCUMENT_TYPES.includes(documentType)) {
+        throw new AppError(
+          `Unsupported document type. Allowed: ${VALID_KYC_DOCUMENT_TYPES.join(", ")}`,
+          400,
+          "INVALID_DOCUMENT_TYPE"
+        );
+      }
+      if (typeof body.fileName !== "string" || !body.fileName.trim()) {
+        throw new AppError("File name is required.", 400, "INVALID_FILE_NAME");
+      }
+      if (typeof body.mimeType !== "string" || !body.mimeType.trim()) {
+        throw new AppError("MIME type is required.", 400, "INVALID_MIME_TYPE");
+      }
+      if (typeof body.base64Data !== "string" || !body.base64Data.trim()) {
+        throw new AppError("Document file data is required.", 400, "INVALID_DOCUMENT_DATA");
+      }
+      try {
+        const result = await kycStore.uploadDocument(req.user.id, {
+          documentType,
+          fileName: body.fileName,
+          mimeType: body.mimeType,
+          base64Data: body.base64Data
+        });
+        return res.status(201).json({
+          success: true,
+          message: "Document encrypted and uploaded for KYC review.",
+          data: result,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Unable to upload KYC document.";
+        throw new AppError(msg, 400, "DOCUMENT_UPLOAD_ERROR");
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+kycRouter.get(
+  "/documents/:documentId",
+  requirePermission("KYC_READ_OWN" /* KYC_READ_OWN */),
+  async (req, res, next) => {
+    try {
+      const { documentId } = req.params;
+      if (!documentId || documentId.length > 64) {
+        throw new AppError("Invalid document identifier.", 400, "INVALID_DOCUMENT_ID");
+      }
+      const file = await kycStore.getDocumentForDownload(documentId, {
+        ownerUserId: req.user.id,
+        isComplianceReviewer: false,
+        actor: req.user.id
+      });
+      if (!file) {
+        throw new AppError("KYC document not found.", 404, "DOCUMENT_NOT_FOUND");
+      }
+      res.setHeader("Content-Type", file.mimeType);
+      res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "no-store, private");
+      return res.send(file.buffer);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+kycRouter.post(
+  "/submit",
+  requirePermission("KYC_SUBMIT" /* KYC_SUBMIT */),
+  async (req, res, next) => {
+    try {
+      const targetTier = typeof req.body?.targetTier === "string" ? req.body.targetTier.trim().toUpperCase() : "";
+      if (targetTier !== "TIER_2" /* TIER_2 */ && targetTier !== "TIER_3" /* TIER_3 */) {
+        throw new AppError(
+          "Target tier for compliance submission must be TIER_2 or TIER_3.",
+          400,
+          "INVALID_TARGET_TIER"
+        );
+      }
+      try {
+        const dossier = await kycStore.submitForComplianceReview(req.user.id, targetTier);
+        return res.json({
+          success: true,
+          message: `Your ${targetTier.replace("_", " ")} KYC dossier has been queued for compliance review.`,
+          data: dossier,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Unable to submit KYC dossier.";
+        throw new AppError(msg, 400, "KYC_SUBMISSION_ERROR");
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// server/routes/adminKyc.ts
+var import_express8 = require("express");
+var adminKycRouter = (0, import_express8.Router)();
+var VALID_KYC_STATUSES = new Set(Object.values(KycStatus));
+var VALID_KYC_TIERS = new Set(Object.values(KycTier));
+adminKycRouter.post(
+  "/auth/verify",
+  adminAuthVerifyRateLimiter,
+  async (req, res, next) => {
+    try {
+      const policy = getAdminBreakGlassPolicySummary();
+      const rbacCompliance = await resolveComplianceRbacSessionDetailed(req, res);
+      if (rbacCompliance.status === "authorized") {
+        return res.json({
+          success: true,
+          message: "Compliance reviewer session authenticated via RBAC.",
+          data: {
+            authenticated: true,
+            role: rbacCompliance.role,
+            environment: process.env.NODE_ENV || "development",
+            breakGlassAvailable: policy.breakGlassAvailable
+          },
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }
+      const { adminKey } = req.body || {};
+      const headerKey = req.headers["x-admin-key"];
+      const token = typeof adminKey === "string" ? adminKey.trim() : typeof headerKey === "string" ? headerKey.trim() : "";
+      if (rbacCompliance.status === "forbidden" && !token) {
+        await recordAdminAccessDenied(
+          req,
+          rbacCompliance.userId,
+          rbacCompliance.roles,
+          "KYC_REVIEW" /* KYC_REVIEW */
+        );
+        return res.status(403).json({
+          success: false,
+          message: "Access forbidden: requires KYC_REVIEW permission.",
+          error: { code: "INSUFFICIENT_PERMISSIONS" },
+          data: { authenticated: false, breakGlassAvailable: policy.breakGlassAvailable },
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }
+      const bg = await authorizeAdminApiKeyBreakGlass(req, "general", {
+        providedKey: token,
+        action: "kyc:auth:verify"
+      });
+      if (bg.status === "unconfigured") {
+        return res.status(503).json({
+          success: false,
+          message: "Compliance access is not configured.",
+          data: { authenticated: false, breakGlassAvailable: false },
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }
+      if (bg.status === "forbidden") {
+        return res.status(403).json({
+          success: false,
+          message: bg.message,
+          error: { code: bg.code },
+          data: { authenticated: false, breakGlassAvailable: policy.breakGlassAvailable },
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }
+      if (bg.status !== "authorized") {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid credentials for Beyond Financials KYC compliance review.",
+          data: { authenticated: false, breakGlassAvailable: policy.breakGlassAvailable },
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      }
+      return res.json({
+        success: true,
+        message: "Compliance session authenticated.",
+        data: {
+          authenticated: true,
+          role: "COMPLIANCE_ADMIN",
+          environment: process.env.NODE_ENV || "development",
+          breakGlassAvailable: policy.breakGlassAvailable
+        },
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+adminKycRouter.get(
+  "/queue",
+  kycReadAuthMiddleware,
+  async (req, res, next) => {
+    try {
+      const rawStatus = typeof req.query.status === "string" ? req.query.status.trim().toUpperCase() : "ALL";
+      const rawTier = typeof req.query.tier === "string" ? req.query.tier.trim().toUpperCase() : "ALL";
+      const q = typeof req.query.q === "string" ? req.query.q.trim() : void 0;
+      const limit = typeof req.query.limit === "string" ? Number(req.query.limit) : void 0;
+      const status = rawStatus === "ALL" ? "ALL" : VALID_KYC_STATUSES.has(rawStatus) ? rawStatus : void 0;
+      if (!status) {
+        throw new AppError("Invalid KYC status filter.", 400, "INVALID_STATUS_FILTER");
+      }
+      const tier = rawTier === "ALL" ? "ALL" : VALID_KYC_TIERS.has(rawTier) ? rawTier : void 0;
+      if (!tier) {
+        throw new AppError("Invalid KYC tier filter.", 400, "INVALID_TIER_FILTER");
+      }
+      const queue = await kycStore.listReviewQueue({ status, tier, q, limit });
+      return res.json({
+        success: true,
+        data: queue,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+adminKycRouter.get(
+  "/:userId",
+  kycReadAuthMiddleware,
+  async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const dossier = await kycStore.getComplianceDossier(userId);
+      if (!dossier) {
+        throw new AppError("Customer KYC dossier not found.", 404, "KYC_DOSSIER_NOT_FOUND");
+      }
+      return res.json({
+        success: true,
+        data: dossier,
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+adminKycRouter.get(
+  "/:userId/documents/:documentId",
+  kycDocumentDecryptAuthMiddleware,
+  adminKycDocumentDownloadRateLimiter,
+  async (req, res, next) => {
+    try {
+      const { userId, documentId } = req.params;
+      const file = await kycStore.getDocumentForDownload(documentId, {
+        expectedUserId: userId,
+        isComplianceReviewer: true,
+        actor: req.adminActor || "COMPLIANCE"
+      });
+      if (!file) {
+        throw new AppError("KYC document not found for this customer.", 404, "DOCUMENT_NOT_FOUND");
+      }
+      res.setHeader("Content-Type", file.mimeType);
+      res.setHeader("Content-Disposition", `attachment; filename="${file.fileName}"`);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "no-store, private");
+      return res.send(file.buffer);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+adminKycRouter.post(
+  "/:userId/review",
+  complianceAuthMiddleware,
+  adminKycReviewRateLimiter,
+  async (req, res, next) => {
+    try {
+      const { userId } = req.params;
+      const body = req.body || {};
+      const decision = typeof body.decision === "string" ? body.decision.trim().toUpperCase() : "";
+      if (!VALID_REVIEW_DECISIONS.includes(decision)) {
+        throw new AppError(
+          `Invalid review decision. Allowed: ${VALID_REVIEW_DECISIONS.join(", ")}`,
+          400,
+          "INVALID_REVIEW_DECISION"
+        );
+      }
+      const reason = typeof body.reason === "string" ? body.reason.trim() : void 0;
+      const notes = typeof body.notes === "string" ? body.notes.trim() : void 0;
+      if (reason && reason.length > 500) {
+        throw new AppError("Reason cannot exceed 500 characters.", 400, "VALIDATION_ERROR");
+      }
+      if (notes && notes.length > 1e3) {
+        throw new AppError("Reviewer notes cannot exceed 1000 characters.", 400, "VALIDATION_ERROR");
+      }
+      try {
+        const updated = await kycStore.reviewSubmission(
+          userId,
+          {
+            decision,
+            reason,
+            notes
+          },
+          req.adminActor || "COMPLIANCE"
+        );
+        const isApproved = decision.startsWith("APPROVE_");
+        const severity = isApproved ? "SUCCESS" /* SUCCESS */ : decision === "REQUEST_RESUBMISSION" ? "WARNING" /* WARNING */ : "ALERT" /* ALERT */;
+        const heading = isApproved ? `KYC Upgraded to ${updated.profile.currentTier.replace("_", " ")}` : decision === "REQUEST_RESUBMISSION" ? "KYC Document Resubmission Needed" : "KYC Compliance Update";
+        await customerNotificationStore.dispatch({
+          userId,
+          category: "KYC" /* KYC */,
+          severity,
+          title: heading,
+          message: isApproved ? `Your identity verification has been approved. Your account is now on ${updated.profile.currentTier.replace("_", " ")} limits.` : reason ? `Compliance review update: ${reason}` : "Our compliance desk reviewed your KYC submission. Open Identity & KYC to view details.",
+          actionUrl: "/app/kyc",
+          reference: updated.profile.currentTier,
+          email: {
+            kind: "alert",
+            statusLabel: decision.replace(/_/g, " "),
+            idempotencyKey: `kyc-review:${userId}:${updated.profile.updatedAt}`
+          }
+        });
+        return res.json({
+          success: true,
+          message: `Compliance review decision (${decision}) recorded.`,
+          data: updated,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString()
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Unable to apply compliance review.";
+        if (msg.includes("not found")) {
+          throw new AppError(msg, 404, "KYC_DOSSIER_NOT_FOUND");
+        }
+        throw new AppError(msg, 400, "KYC_REVIEW_ERROR");
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // server/routes/wallet.ts
+var import_express9 = require("express");
 var walletRouter = (0, import_express9.Router)();
 function walletRateLimiter(bucket, maxProd) {
   return createDistributedRateLimiter({
@@ -16387,6 +16398,7 @@ walletRouter.post(
             email: {
               kind: "receipt",
               amountKobo,
+              availableBalanceKobo: overview.availableBalanceKobo,
               directionLabel: "Wallet Debit (P2P Transfer)",
               counterparty: `${result.recipientAccountName} (${result.recipientAccountNumber})`,
               idempotencyKey: `p2p-debit:${result.transaction.id}`
@@ -16406,6 +16418,7 @@ walletRouter.post(
               email: {
                 kind: "receipt",
                 amountKobo,
+                availableBalanceKobo: Math.max(0, recipientAccount.balanceKobo - recipientAccount.holdKobo),
                 directionLabel: "Wallet Credit (P2P Transfer)",
                 counterparty: senderName,
                 idempotencyKey: `p2p-credit:${result.transaction.id}`
@@ -19707,6 +19720,26 @@ adminLedgerRouter.post(
           { amountKobo, feeKobo, narration, externalReference, idempotencyKey },
           req.adminActor || "FINANCE"
         );
+        const targetUserId = typeof result.transaction.metadata?.targetUserId === "string" ? result.transaction.metadata.targetUserId : null;
+        if (!result.idempotentReplay && targetUserId) {
+          const totalDebitKobo = amountKobo + feeKobo;
+          await customerNotificationStore.dispatch({
+            userId: targetUserId,
+            category: "WALLET" /* WALLET */,
+            severity: "INFO" /* INFO */,
+            title: "Wallet Settlement Debit Posted",
+            message: `Your NGN wallet was debited ${formatNairaFromKobo(totalDebitKobo)}. Narration: ${narration}.`,
+            actionUrl: "/app/statements",
+            reference: result.transaction.reference,
+            email: {
+              kind: "receipt",
+              amountKobo: totalDebitKobo,
+              directionLabel: "Wallet Settlement Debit",
+              counterparty: narration,
+              idempotencyKey: `settle-dr:${result.transaction.id}`
+            }
+          });
+        }
         return res.status(result.idempotentReplay ? 200 : 201).json({
           success: true,
           message: result.idempotentReplay ? "Settlement debit already posted for this idempotency key." : "Settlement debit posted from customer wallet.",
@@ -19919,6 +19952,8 @@ adminLedgerRouter.post(
           { reason },
           req.adminActor || "FINANCE"
         );
+        const refundedWallet = await ledgerStore.findCustomerWallet(result.payout.userId);
+        const availableBalanceKobo = refundedWallet ? Math.max(0, refundedWallet.balanceKobo - refundedWallet.holdKobo) : void 0;
         await customerNotificationStore.dispatch({
           userId: result.payout.userId,
           category: "WALLET" /* WALLET */,
@@ -19930,6 +19965,7 @@ adminLedgerRouter.post(
           email: {
             kind: "alert",
             statusLabel: "Payout Rejected & Refunded",
+            availableBalanceKobo,
             idempotencyKey: `payout-rejected:${result.payout.id}`
           }
         });
@@ -20221,7 +20257,14 @@ savingsRouter.post(
             title: "Savings Vault Funded",
             message: `Moved ${formatNairaFromKobo(amountKobo)} into "${result.vault.name}".`,
             actionUrl: "/app/savings",
-            reference: result.journal.transaction.reference
+            reference: result.journal.transaction.reference,
+            email: {
+              kind: "receipt",
+              amountKobo,
+              directionLabel: "Wallet Debit (Savings Vault Deposit)",
+              counterparty: result.vault.name,
+              idempotencyKey: `savings-dep:${result.journal.transaction.id}`
+            }
           });
         }
         return res.status(result.journal.idempotentReplay ? 200 : 201).json({
@@ -20269,6 +20312,7 @@ savingsRouter.post(
         });
         const overview = await savingsStore.getSavingsOverview(req.user.id);
         if (!result.journal.idempotentReplay) {
+          const netCreditKobo = Math.max(0, amountKobo - result.penaltyKobo);
           await customerNotificationStore.dispatch({
             userId: req.user.id,
             category: "SAVINGS" /* SAVINGS */,
@@ -20276,7 +20320,14 @@ savingsRouter.post(
             title: "Savings Withdrawal Posted",
             message: result.penaltyKobo > 0 ? `Withdrew ${formatNairaFromKobo(amountKobo)} from "${result.vault.name}" (early-break fee ${formatNairaFromKobo(result.penaltyKobo)} applied).` : `Withdrew ${formatNairaFromKobo(amountKobo)} from "${result.vault.name}" to your NGN wallet.`,
             actionUrl: "/app/savings",
-            reference: result.journal.transaction.reference
+            reference: result.journal.transaction.reference,
+            email: {
+              kind: "receipt",
+              amountKobo: netCreditKobo,
+              directionLabel: "Wallet Credit (Savings Vault Withdrawal)",
+              counterparty: result.vault.name,
+              idempotencyKey: `savings-wd:${result.journal.transaction.id}`
+            }
           });
         }
         return res.status(result.journal.idempotentReplay ? 200 : 201).json({
@@ -20570,6 +20621,7 @@ paymentsRouter.post(
             email: {
               kind: "receipt",
               amountKobo: result.payout.amountKobo,
+              availableBalanceKobo: overview.availableBalanceKobo,
               directionLabel: "External Bank Payout (Queued)",
               counterparty: `${result.payout.destinationAccountName} \xB7 ${result.payout.bankName}`,
               idempotencyKey: `payout-queued:${result.payout.id}`
@@ -20660,6 +20712,24 @@ paymentWebhookRouter.post("/:provider", async (req, res, next) => {
       amountKobo,
       externalReference
     });
+    if (!result.duplicate && result.event.status === "PROCESSED" && result.event.targetUserId && result.event.amountKobo && result.creditedTransactionId) {
+      await customerNotificationStore.dispatch({
+        userId: result.event.targetUserId,
+        category: "WALLET" /* WALLET */,
+        severity: "SUCCESS" /* SUCCESS */,
+        title: "Wallet Funding Credited",
+        message: `Your NGN wallet was credited with ${formatNairaFromKobo(result.event.amountKobo)} via ${provider.toUpperCase()} (${externalReference}).`,
+        actionUrl: "/app/statements",
+        reference: externalReference,
+        email: {
+          kind: "receipt",
+          amountKobo: result.event.amountKobo,
+          directionLabel: "Wallet Credit (Funding)",
+          counterparty: `${provider.toUpperCase()} \xB7 ${externalReference}`,
+          idempotencyKey: `wh-credit:${result.creditedTransactionId}`
+        }
+      });
+    }
     return res.status(200).json({
       success: true,
       message: result.duplicate ? "Webhook event already processed (replay ignored)." : `Webhook event recorded (${result.event.status}).`,

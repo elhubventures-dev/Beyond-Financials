@@ -287,6 +287,7 @@ export function renderTransactionReceiptEmail(input: {
   summary: string;
   reference: string;
   amountFormatted: string;
+  availableBalanceFormatted?: string;
   directionLabel?: string;
   counterparty?: string;
   token?: string;
@@ -297,6 +298,9 @@ export function renderTransactionReceiptEmail(input: {
   const lines = [
     `<strong>Reference:</strong> ${escapeHtml(input.reference)}`,
     `<strong>Amount:</strong> ${escapeHtml(input.amountFormatted)}`,
+    ...(input.availableBalanceFormatted
+      ? [`<strong>Available Balance:</strong> ${escapeHtml(input.availableBalanceFormatted)}`]
+      : []),
     ...(input.directionLabel ? [`<strong>Type:</strong> ${escapeHtml(input.directionLabel)}`] : []),
     ...(input.counterparty ? [`<strong>Details:</strong> ${escapeHtml(input.counterparty)}`] : []),
     ...(input.token ? [`<strong>Prepaid Token:</strong> ${escapeHtml(input.token)}`] : []),
@@ -333,12 +337,16 @@ export function renderAccountAlertEmail(input: {
   summary: string;
   reference?: string;
   statusLabel: string;
+  availableBalanceFormatted?: string;
   occurredAt: string;
   actionPath?: string;
 }): RenderedEmail {
   const name = escapeHtml(escapeText(input.firstName).slice(0, 80));
   const lines = [
     `<strong>Status:</strong> ${escapeHtml(input.statusLabel)}`,
+    ...(input.availableBalanceFormatted
+      ? [`<strong>Available Balance:</strong> ${escapeHtml(input.availableBalanceFormatted)}`]
+      : []),
     ...(input.reference ? [`<strong>Reference:</strong> ${escapeHtml(input.reference)}`] : []),
     `<strong>Recorded At (UTC):</strong> ${escapeHtml(input.occurredAt)}`,
   ];

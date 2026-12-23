@@ -197,6 +197,13 @@ savingsRouter.post(
             message: `Moved ${formatNairaFromKobo(amountKobo)} into "${result.vault.name}".`,
             actionUrl: '/app/savings',
             reference: result.journal.transaction.reference,
+            email: {
+              kind: 'receipt',
+              amountKobo,
+              directionLabel: 'Wallet Debit (Savings Vault Deposit)',
+              counterparty: result.vault.name,
+              idempotencyKey: `savings-dep:${result.journal.transaction.id}`,
+            },
           });
         }
         return res.status(result.journal.idempotentReplay ? 200 : 201).json({
@@ -252,6 +259,7 @@ savingsRouter.post(
         });
         const overview = await savingsStore.getSavingsOverview(req.user!.id);
         if (!result.journal.idempotentReplay) {
+          const netCreditKobo = Math.max(0, amountKobo - result.penaltyKobo);
           await customerNotificationStore.dispatch({
             userId: req.user!.id,
             category: NotificationCategory.SAVINGS,
@@ -263,6 +271,13 @@ savingsRouter.post(
                 : `Withdrew ${formatNairaFromKobo(amountKobo)} from "${result.vault.name}" to your NGN wallet.`,
             actionUrl: '/app/savings',
             reference: result.journal.transaction.reference,
+            email: {
+              kind: 'receipt',
+              amountKobo: netCreditKobo,
+              directionLabel: 'Wallet Credit (Savings Vault Withdrawal)',
+              counterparty: result.vault.name,
+              idempotencyKey: `savings-wd:${result.journal.transaction.id}`,
+            },
           });
         }
         return res.status(result.journal.idempotentReplay ? 200 : 201).json({

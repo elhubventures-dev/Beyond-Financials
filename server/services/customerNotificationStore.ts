@@ -16,6 +16,7 @@ import {
   NotificationSeverity,
 } from '../types/notificationsStatements';
 import { CryptoService } from './cryptoService';
+import { ledgerStore } from './ledgerStore';
 import { userStore } from './userStore';
 import {
   notifyAccountAlert,
@@ -134,6 +135,7 @@ export interface DispatchNotificationInput {
     | {
         kind: 'receipt';
         amountKobo: number;
+        availableBalanceKobo?: number;
         directionLabel?: string;
         counterparty?: string;
         token?: string;
@@ -142,6 +144,7 @@ export interface DispatchNotificationInput {
     | {
         kind: 'alert';
         statusLabel: string;
+        availableBalanceKobo?: number;
         idempotencyKey: string;
       };
 }
@@ -276,6 +279,18 @@ class CustomerNotificationStoreService {
         const user = await userStore.findById(input.userId);
         if (user && user.email) {
           if (input.email.kind === 'receipt') {
+            let availableBalanceKobo = input.email.availableBalanceKobo;
+            if (typeof availableBalanceKobo !== 'number' || !Number.isFinite(availableBalanceKobo)) {
+              const wallet = await ledgerStore.findCustomerWallet(input.userId);
+              if (wallet) {
+                availableBalanceKobo = Math.max(0, wallet.balanceKobo - wallet.holdKobo);
+              }
+            }
+            const availableBalanceFormatted =
+              typeof availableBalanceKobo === 'number' && Number.isFinite(availableBalanceKobo)
+                ? formatNairaFromKobo(Math.max(0, availableBalanceKobo))
+                : undefined;
+
             emailStatus = await notifyTransactionReceipt({
               email: user.email,
               firstName: user.firstName,
@@ -283,6 +298,7 @@ class CustomerNotificationStoreService {
               summary: input.message,
               reference: input.reference || 'N/A',
               amountFormatted: formatNairaFromKobo(input.email.amountKobo),
+              availableBalanceFormatted,
               directionLabel: input.email.directionLabel,
               counterparty: input.email.counterparty,
               token: input.email.token,
@@ -291,6 +307,12 @@ class CustomerNotificationStoreService {
               idempotencyKey: input.email.idempotencyKey,
             });
           } else {
+            const availableBalanceFormatted =
+              typeof input.email.availableBalanceKobo === 'number' &&
+              Number.isFinite(input.email.availableBalanceKobo)
+                ? formatNairaFromKobo(Math.max(0, input.email.availableBalanceKobo))
+                : undefined;
+
             emailStatus = await notifyAccountAlert({
               email: user.email,
               firstName: user.firstName,
@@ -298,6 +320,7 @@ class CustomerNotificationStoreService {
               summary: input.message,
               reference: input.reference,
               statusLabel: input.email.statusLabel,
+              availableBalanceFormatted,
               occurredAt: now,
               actionPath: safeActionUrl || '/app',
               idempotencyKey: input.email.idempotencyKey,

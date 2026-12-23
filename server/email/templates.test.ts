@@ -8,12 +8,14 @@ import {
   safeAppUrl,
 } from './config';
 import {
+  renderAccountAlertEmail,
   renderContactAcknowledgement,
   renderEmailVerification,
   renderInternalContactNotification,
   renderInternalLeadNotification,
   renderPasswordChanged,
   renderPasswordReset,
+  renderTransactionReceiptEmail,
   renderWaitlistConfirmation,
 } from './templates';
 
@@ -127,6 +129,45 @@ test('user-supplied html is escaped in customer and internal templates', () => {
   });
   assert.equal(internal.html.includes('<script>'), false);
   assert.match(internal.html, /&lt;script&gt;/);
+});
+
+test('transaction receipt and account alert emails include available balance when provided', () => {
+  const debitEmail = renderTransactionReceiptEmail({
+    firstName: 'Ada',
+    heading: 'Transfer Sent',
+    summary: 'You sent ₦15,000.00 to Bob Okafor.',
+    reference: 'TXN-1001',
+    amountFormatted: '₦15,000.00',
+    availableBalanceFormatted: '₦85,000.00',
+    directionLabel: 'Wallet Debit (P2P Transfer)',
+    counterparty: 'Bob Okafor (1234567890)',
+    occurredAt: '2026-12-23T08:00:00.000Z',
+  });
+  assert.match(debitEmail.html, /<strong>Available Balance:<\/strong> ₦85,000\.00/);
+  assert.match(debitEmail.text, /Available Balance: ₦85,000\.00/);
+
+  const noBalanceReceipt = renderTransactionReceiptEmail({
+    firstName: 'Ada',
+    heading: 'Transfer Sent',
+    summary: 'Summary text.',
+    reference: 'TXN-1002',
+    amountFormatted: '₦5,000.00',
+    occurredAt: '2026-12-23T08:00:00.000Z',
+  });
+  assert.equal(noBalanceReceipt.html.includes('Available Balance:'), false);
+  assert.equal(noBalanceReceipt.text.includes('Available Balance:'), false);
+
+  const refundAlert = renderAccountAlertEmail({
+    firstName: 'Ada',
+    heading: 'External Bank Payout Refunded',
+    summary: 'Your payout was refunded.',
+    reference: 'PAY-999',
+    statusLabel: 'Payout Rejected & Refunded',
+    availableBalanceFormatted: '₦100,000.00',
+    occurredAt: '2026-12-23T08:00:00.000Z',
+  });
+  assert.match(refundAlert.html, /<strong>Available Balance:<\/strong> ₦100,000\.00/);
+  assert.match(refundAlert.text, /Available Balance: ₦100,000\.00/);
 });
 
 test('logo url is used only when it is public https', () => {

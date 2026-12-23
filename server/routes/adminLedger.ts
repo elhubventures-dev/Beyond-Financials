@@ -391,6 +391,30 @@ adminLedgerRouter.post(
           req.adminActor || 'FINANCE'
         );
 
+        const targetUserId =
+          typeof result.transaction.metadata?.targetUserId === 'string'
+            ? result.transaction.metadata.targetUserId
+            : null;
+        if (!result.idempotentReplay && targetUserId) {
+          const totalDebitKobo = amountKobo + feeKobo;
+          await customerNotificationStore.dispatch({
+            userId: targetUserId,
+            category: NotificationCategory.WALLET,
+            severity: NotificationSeverity.INFO,
+            title: 'Wallet Settlement Debit Posted',
+            message: `Your NGN wallet was debited ${formatNairaFromKobo(totalDebitKobo)}. Narration: ${narration}.`,
+            actionUrl: '/app/statements',
+            reference: result.transaction.reference,
+            email: {
+              kind: 'receipt',
+              amountKobo: totalDebitKobo,
+              directionLabel: 'Wallet Settlement Debit',
+              counterparty: narration,
+              idempotencyKey: `settle-dr:${result.transaction.id}`,
+            },
+          });
+        }
+
         return res.status(result.idempotentReplay ? 200 : 201).json({
           success: true,
           message: result.idempotentReplay
@@ -652,6 +676,10 @@ adminLedgerRouter.post(
           { reason },
           req.adminActor || 'FINANCE'
         );
+        const refundedWallet = await ledgerStore.findCustomerWallet(result.payout.userId);
+        const availableBalanceKobo = refundedWallet
+          ? Math.max(0, refundedWallet.balanceKobo - refundedWallet.holdKobo)
+          : undefined;
         await customerNotificationStore.dispatch({
           userId: result.payout.userId,
           category: NotificationCategory.WALLET,
@@ -663,6 +691,7 @@ adminLedgerRouter.post(
           email: {
             kind: 'alert',
             statusLabel: 'Payout Rejected & Refunded',
+            availableBalanceKobo,
             idempotencyKey: `payout-rejected:${result.payout.id}`,
           },
         });

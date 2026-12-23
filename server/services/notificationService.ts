@@ -218,6 +218,7 @@ export async function notifyTransactionReceipt(input: {
   summary: string;
   reference: string;
   amountFormatted: string;
+  availableBalanceFormatted?: string;
   directionLabel?: string;
   counterparty?: string;
   token?: string;
@@ -247,6 +248,7 @@ export async function notifyAccountAlert(input: {
   summary: string;
   reference?: string;
   statusLabel: string;
+  availableBalanceFormatted?: string;
   occurredAt: string;
   actionPath?: string;
   idempotencyKey: string;

@@ -203,6 +203,7 @@ paymentsRouter.post(
             email: {
               kind: 'receipt',
               amountKobo: result.payout.amountKobo,
+              availableBalanceKobo: overview.availableBalanceKobo,
               directionLabel: 'External Bank Payout (Queued)',
               counterparty: `${result.payout.destinationAccountName} · ${result.payout.bankName}`,
               idempotencyKey: `payout-queued:${result.payout.id}`,
@@ -328,6 +329,31 @@ paymentWebhookRouter.post('/:provider', async (req: Request, res: Response, next
       amountKobo,
       externalReference,
     });
+
+    if (
+      !result.duplicate &&
+      result.event.status === 'PROCESSED' &&
+      result.event.targetUserId &&
+      result.event.amountKobo &&
+      result.creditedTransactionId
+    ) {
+      await customerNotificationStore.dispatch({
+        userId: result.event.targetUserId,
+        category: NotificationCategory.WALLET,
+        severity: NotificationSeverity.SUCCESS,
+        title: 'Wallet Funding Credited',
+        message: `Your NGN wallet was credited with ${formatNairaFromKobo(result.event.amountKobo)} via ${provider.toUpperCase()} (${externalReference}).`,
+        actionUrl: '/app/statements',
+        reference: externalReference,
+        email: {
+          kind: 'receipt',
+          amountKobo: result.event.amountKobo,
+          directionLabel: 'Wallet Credit (Funding)',
+          counterparty: `${provider.toUpperCase()} · ${externalReference}`,
+          idempotencyKey: `wh-credit:${result.creditedTransactionId}`,
+        },
+      });
+    }
 
     return res.status(200).json({
       success: true,
