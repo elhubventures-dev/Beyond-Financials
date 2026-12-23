@@ -110,7 +110,9 @@ export const ProfilePage: React.FC = () => {
 
   const isDirty = pendingChanges.length > 0;
 
-  if (!user) return null;
+  if (!user) {
+    return <AppShell activeTab="profile">{null}</AppShell>;
+  }
 
   const updateField = <K extends keyof ProfileFormDraft>(
     key: K,

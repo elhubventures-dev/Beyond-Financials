@@ -76,7 +76,7 @@ test('P0-E: Production Document CSP and API CSP enforce restrictive directives w
   assert.deepEqual(docDirectives.get('connect-src'), ["'self'"]);
   assert.deepEqual(docDirectives.get('frame-src'), ["'none'"]);
   assert.deepEqual(docDirectives.get('object-src'), ["'none'"]);
-  assert.deepEqual(docDirectives.get('worker-src'), ["'none'"]);
+  assert.deepEqual(docDirectives.get('worker-src'), ["'self'"]);
   assert.deepEqual(docDirectives.get('media-src'), ["'none'"]);
   assert.deepEqual(docDirectives.get('manifest-src'), ["'self'"]);
   assert.deepEqual(docDirectives.get('base-uri'), ["'self'"]);

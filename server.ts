@@ -8,6 +8,7 @@
  */
 
 import 'dotenv/config';
+import http from 'http';
 import express from 'express';
 import path from 'path';
 import { assertProcessMode } from './server/email/config';
@@ -22,12 +23,48 @@ export async function startServer() {
   }
 
   const app = createApp();
+  const httpServer = http.createServer(app);
   const PORT = Number(process.env.PORT) || 3000;
 
   if (process.env.NODE_ENV !== 'production') {
+    // Self-unregistering cleanup worker for any browser that previously installed VitePWA's dev-sw.js
+    // so stale precached index.html never breaks Vite's React Refresh preamble in development.
+    app.get('/dev-sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.send(`
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    } catch {}
+    try {
+      await self.registration.unregister();
+    } catch {}
+    try {
+      const windowClients = await self.clients.matchAll({ type: 'window' });
+      for (const client of windowClients) {
+        if ('navigate' in client) {
+          client.navigate(client.url);
+        }
+      }
+    } catch {}
+  })());
+});
+`);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -43,7 +80,16 @@ export async function startServer() {
     app.use(
       express.static(distPath, {
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith(`${path.sep}index.html`) || filePath.endsWith('/index.html')) {
+          if (
+            filePath.endsWith(`${path.sep}index.html`) ||
+            filePath.endsWith('/index.html') ||
+            filePath.endsWith(`${path.sep}sw.js`) ||
+            filePath.endsWith('/sw.js') ||
+            filePath.endsWith(`${path.sep}registerSW.js`) ||
+            filePath.endsWith('/registerSW.js') ||
+            filePath.endsWith(`${path.sep}site.webmanifest`) ||
+            filePath.endsWith('/site.webmanifest')
+          ) {
             res.setHeader('Cache-Control', 'no-cache');
           }
         },
@@ -55,7 +101,7 @@ export async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[BEYOND FINANCIALS] Server initialized on http://0.0.0.0:${PORT}`);
     console.log(`[BEYOND FINANCIALS] Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(

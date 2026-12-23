@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Link, useRouter } from '../../router/Router';
 import { useAuth } from '../../providers/AuthProvider';
 import { BrandLogo } from '../../components/ui/BrandLogo';
+import { PWAInstallButton } from '../../components/pwa/PWAInstallButton';
 import { BiometricSupportStatus, detectBiometricSupport } from '../../utils/webauthn';
 import { apiFetch } from '../../utils/apiSession';
 import {
@@ -194,7 +195,7 @@ export const LoginPage: React.FC = () => {
 
           {/* Error Banner */}
           {errorMessage && (
-            <div className="mb-6 p-4 bg-red-50 dark:bg-rose-950/40 border border-red-200 dark:border-rose-900/70 rounded-xl flex items-start gap-3 text-red-800 dark:text-rose-200 text-sm animate-in fade-in">
+            <div role="alert" className="mb-6 p-4 bg-red-50 dark:bg-rose-950/40 border border-red-200 dark:border-rose-900/70 rounded-xl flex items-start gap-3 text-red-800 dark:text-rose-200 text-sm animate-in fade-in">
               <AlertCircle className="w-5 h-5 text-red-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
               <div className="flex-1">
                 <p className="font-semibold">{errorMessage}</p>
@@ -335,6 +336,11 @@ export const LoginPage: React.FC = () => {
               </p>
             )}
           </div>
+        </div>
+
+        {/* In-App PWA Install Prompt (hidden automatically in standalone mode) */}
+        <div className="mt-4">
+          <PWAInstallButton variant="banner" />
         </div>
 
         {/* Security Assurance Badge */}

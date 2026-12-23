@@ -147,7 +147,7 @@ export function buildDocumentContentSecurityPolicy(options: {
     isProduction ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
     "frame-src 'none'",
     "object-src 'none'",
-    "worker-src 'none'",
+    "worker-src 'self'",
     "media-src 'none'",
     "manifest-src 'self'",
     "base-uri 'self'",

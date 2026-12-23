@@ -10,6 +10,7 @@ import React from 'react';
 import { useRouter } from './router/Router';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
+import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 
 // Public Pages
 import { HomePage } from './pages/HomePage';
@@ -107,35 +108,43 @@ export default function App() {
 
   // If on authenticated app route, render AppShell view without public header/footer
   if (isAppRoute) {
-    switch (cleanPath) {
-      case '/app':
-        return <AppDashboardPage />;
-      case '/app/wallet':
-        return <WalletPage />;
-      case '/app/savings':
-        return <SavingsVaultsPage />;
-      case '/app/loans':
-        return <LoansPortalPage />;
-      case '/app/bills':
-        return <UtilityBillsPage />;
-      case '/app/capital-markets':
-      case '/app/investments':
-        return <InvestmentsPortalPage />;
-      case '/app/wealth':
-        return <WealthFoundationPage />;
-      case '/app/payouts':
-        return <PayoutsPage />;
-      case '/app/statements':
-        return <StatementsPage />;
-      case '/app/kyc':
-        return <KycOnboardingPage />;
-      case '/app/profile':
-        return <ProfilePage />;
-      case '/app/security':
-        return <AppSecurityPage />;
-      default:
-        return <AppDashboardPage />;
-    }
+    const renderAppRoute = () => {
+      switch (cleanPath) {
+        case '/app':
+          return <AppDashboardPage />;
+        case '/app/wallet':
+          return <WalletPage />;
+        case '/app/savings':
+          return <SavingsVaultsPage />;
+        case '/app/loans':
+          return <LoansPortalPage />;
+        case '/app/bills':
+          return <UtilityBillsPage />;
+        case '/app/capital-markets':
+        case '/app/investments':
+          return <InvestmentsPortalPage />;
+        case '/app/wealth':
+          return <WealthFoundationPage />;
+        case '/app/payouts':
+          return <PayoutsPage />;
+        case '/app/statements':
+          return <StatementsPage />;
+        case '/app/kyc':
+          return <KycOnboardingPage />;
+        case '/app/profile':
+          return <ProfilePage />;
+        case '/app/security':
+          return <AppSecurityPage />;
+        default:
+          return <AppDashboardPage />;
+      }
+    };
+    return (
+      <>
+        {renderAppRoute()}
+        <OfflineIndicator />
+      </>
+    );
   }
 
   // Route Resolver for Public Pages
@@ -220,6 +229,8 @@ export default function App() {
 
       {/* Brand Footer & Disclaimers */}
       <Footer />
+
+      <OfflineIndicator />
     </div>
   );
 }

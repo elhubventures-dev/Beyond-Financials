@@ -14,6 +14,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { apiFetch } from '../../utils/apiSession';
 import { BrandLogo } from '../ui/BrandLogo';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import {
   CustomerNotification,
   formatNotificationCategoryLabel,
@@ -715,7 +716,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children, activeTab }) => {
           <BrandLogo size="sm" variant="white" />
         </Link>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <PWAInstallButton variant="dark-bar" />
           {/* Mobile Notification Trigger & Popover */}
           <div className="relative" ref={mobileNotifRef}>
             <button
@@ -804,6 +806,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, activeTab }) => {
             </div>
 
             <div className="p-4 border-t border-white/10 space-y-3 pb-safe shrink-0">
+              <PWAInstallButton variant="drawer" />
               <div className="space-y-1.5">
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
                   Appearance
@@ -839,6 +842,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, activeTab }) => {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton variant="surface" />
             <ThemeToggle variant="surface" />
 
             {/* Live Customer Notifications Bell */}

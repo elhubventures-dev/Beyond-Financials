@@ -253,7 +253,9 @@ export const AppDashboardPage: React.FC = () => {
     [analytics, analyticsRange]
   );
 
-  if (!user) return null;
+  if (!user) {
+    return <AppShell activeTab="dashboard">{null}</AppShell>;
+  }
 
   const greeting = getTimeOfDayGreeting();
   const formattedToday = formatDashboardDate();
