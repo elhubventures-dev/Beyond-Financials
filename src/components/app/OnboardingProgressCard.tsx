@@ -15,6 +15,7 @@ import {
   ArrowDownLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Fingerprint,
   Loader2,
   MailCheck,
@@ -49,6 +50,7 @@ export const OnboardingProgressCard: React.FC<OnboardingProgressCardProps> = ({
 }) => {
   const [passkeyCount, setPasskeyCount] = useState<number>(0);
   const [passkeysLoaded, setPasskeysLoaded] = useState<boolean>(false);
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   const [isResendingEmail, setIsResendingEmail] = useState<boolean>(false);
   const [emailFeedback, setEmailFeedback] = useState<{
@@ -220,58 +222,87 @@ export const OnboardingProgressCard: React.FC<OnboardingProgressCardProps> = ({
       aria-label="Account activation checklist"
       className="bg-white dark:bg-[#0C172B] rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden"
     >
-      {/* Header & Progress Bar */}
-      <div className="px-5 py-4 sm:px-6 border-b border-slate-100 dark:border-slate-800/90">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="text-base font-extrabold text-[#001B40] dark:text-white tracking-tight">
-              {allStepsDone
-                ? 'Your account is fully activated'
-                : 'Guided setup: From signup to active NGN wallet'}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-              {allStepsDone
-                ? 'Your email, identity tier, dedicated NGN wallet, and passkey security are all live.'
-                : 'Complete these verified milestones to unlock your 10-digit NGN ledger account and biometric protection.'}
-            </p>
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="text-xs font-bold font-mono tabular-nums text-[#001B40] dark:text-slate-200 whitespace-nowrap">
-              {completedCount} / {totalSteps} complete
-            </span>
-            {coreActivationDone && (
-              <button
-                type="button"
-                onClick={handleDismiss}
-                aria-label="Dismiss onboarding checklist"
-                title="Dismiss checklist"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0046AD]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div
-          className="mt-3 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
-          role="progressbar"
-          aria-valuenow={progressPercent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Account onboarding completion"
+      {/* Dropdown Trigger Header & Progress Bar */}
+      <div
+        className={`flex items-start gap-2 px-5 py-4 sm:px-6 transition-colors ${
+          isExpanded ? 'border-b border-slate-100 dark:border-slate-800/90' : ''
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setIsExpanded((prev) => !prev)}
+          aria-expanded={isExpanded}
+          aria-controls="onboarding-checklist-panel"
+          className="flex-1 min-w-0 text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0046AD] rounded-xl -m-1.5 p-1.5"
         >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-[#001B40] dark:text-white tracking-tight group-hover:text-[#0046AD] dark:group-hover:text-blue-400 transition-colors">
+                {allStepsDone
+                  ? 'Your account is fully activated'
+                  : 'Guided setup: From signup to active NGN wallet'}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                {allStepsDone
+                  ? 'Your email, identity tier, dedicated NGN wallet, and passkey security are all live.'
+                  : 'Complete these verified milestones to unlock your 10-digit NGN ledger account and biometric protection.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 pt-0.5">
+              <span className="text-xs font-bold font-mono tabular-nums text-[#001B40] dark:text-slate-200 whitespace-nowrap">
+                {completedCount} / {totalSteps} complete
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-500 dark:text-slate-400 group-hover:text-[#0046AD] dark:group-hover:text-blue-400 transition-transform duration-200 shrink-0 ${
+                  isExpanded ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
           <div
-            className={`h-full rounded-full transition-[width] duration-300 ease-out ${
-              allStepsDone ? 'bg-emerald-500' : 'bg-[#0046AD] dark:bg-blue-500'
-            }`}
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
+            className="mt-3 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"
+            role="progressbar"
+            aria-valuenow={progressPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Account onboarding completion"
+          >
+            <div
+              className={`h-full rounded-full transition-[width] duration-300 ease-out ${
+                allStepsDone ? 'bg-emerald-500' : 'bg-[#0046AD] dark:bg-blue-500'
+              }`}
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        </button>
+
+        {coreActivationDone && (
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Dismiss onboarding checklist"
+            title="Dismiss checklist"
+            className="p-1.5 mt-0.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0046AD]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
-      {/* Checklist Rows */}
-      <ol className="divide-y divide-slate-100 dark:divide-slate-800/80">
+      {/* Collapsible Checklist Dropdown Panel */}
+      <div
+        id="onboarding-checklist-panel"
+        aria-hidden={!isExpanded}
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+          isExpanded
+            ? 'grid-rows-[1fr] opacity-100 visible'
+            : 'grid-rows-[0fr] opacity-0 invisible'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <ol className="divide-y divide-slate-100 dark:divide-slate-800/80">
         {/* Step 1: Email Verification */}
         <li className="px-5 py-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -550,7 +581,9 @@ export const OnboardingProgressCard: React.FC<OnboardingProgressCardProps> = ({
             )}
           </div>
         </li>
-      </ol>
+          </ol>
+        </div>
+      </div>
     </section>
   );
 };
