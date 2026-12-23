@@ -99,3 +99,44 @@ export const SERVICE_STATUS_LABELS: Record<ServiceStatus, { label: string; varia
     variant: 'slate',
   },
 };
+
+/**
+ * Semantic light & dark theme tokens shared across customer and admin shells.
+ * Anchored to Midnight Navy (#001B40), Royal Blue (#0046AD), Gold (#FBBF24), and Light Slate (#F8FAFC).
+ */
+export const SEMANTIC_TOKENS = {
+  surfaces: {
+    light: {
+      canvas: '#F8FAFC',
+      card: '#FFFFFF',
+      subtle: '#F1F5F9',
+      border: '#E2E8F0',
+      borderSubtle: '#F1F5F9',
+    },
+    dark: {
+      canvas: '#060D1B',
+      card: '#0C172B',
+      subtle: '#12203A',
+      border: '#1E2E4D',
+      borderSubtle: '#162440',
+    },
+  },
+  radii: {
+    control: 'rounded-xl',
+    card: 'rounded-2xl',
+    modal: 'rounded-2xl',
+    badge: 'rounded-md',
+  },
+  touchTarget: {
+    minHeightPx: 44,
+    minWidthPx: 44,
+    className: 'min-h-[44px] min-w-[44px]',
+  },
+  zIndex: {
+    header: 30,
+    mobileBar: 40,
+    popover: 50,
+    drawer: 50,
+    modal: 60,
+  },
+} as const;

@@ -4,6 +4,8 @@
  * The Resend API key never leaves this module's send path.
  */
 
+import { CryptoService } from '../services/cryptoService';
+
 export type EmailRuntimeReason =
   | 'live'
   | 'unconfigured'
@@ -89,11 +91,20 @@ export function allowsDevTokenDisclosure(): boolean {
 }
 
 /**
- * Production must name itself and must have a public HTTPS origin.
+ * Production must name itself, have a public HTTPS origin, and provide valid
+ * cryptographic secrets (KYC_ENCRYPTION_KEY and IP_HASH_SALT).
  * Any other NODE_ENV is not treated as development.
  */
 export function assertProcessMode(): void {
   const nodeEnv = nodeEnvName();
+  const vercelEnv = (process.env.VERCEL_ENV || '').trim().toLowerCase();
+
+  if (vercelEnv === 'production' && nodeEnv !== 'production') {
+    throw new Error(
+      'Refusing to start in Vercel production with a non-production NODE_ENV. Set NODE_ENV=production.'
+    );
+  }
+
   if (nodeEnv === 'production') {
     const origin = resolveConfiguredOrigin();
     if (!origin || origin.kind !== 'public') {
@@ -101,6 +112,7 @@ export function assertProcessMode(): void {
         'Refusing to start in production without a public HTTPS APP_BASE_URL or APP_URL. Localhost and non-HTTPS origins are rejected.'
       );
     }
+    CryptoService.assertCryptoConfiguration();
     return;
   }
 
@@ -109,6 +121,9 @@ export function assertProcessMode(): void {
       'Refusing to start with an unspecified NODE_ENV. Set NODE_ENV to production, development, or test. Unspecified mode is not treated as development.'
     );
   }
+
+  // In development/test, allow unset secrets (explicit dev/test fallback), but fail fast if a configured secret is malformed.
+  CryptoService.assertCryptoConfiguration();
 }
 
 export function isSafeEmailAddress(value: string): boolean {

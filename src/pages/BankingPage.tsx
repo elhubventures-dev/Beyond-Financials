@@ -1,8 +1,8 @@
 /**
- * Beyond Financials - Digital Banking & Accounts Page (/services/banking)
- * 
- * Educational product page for customer accounts, virtual accounts, digital wallets,
- * money transfers, and transaction ledger history.
+ * Beyond Financials - Digital Wallet, Transfers & Payouts Page (/services/banking)
+ *
+ * Product page for the double-entry NGN digital wallet, ₦0-fee internal P2P transfers,
+ * saved beneficiaries, printable statements, and manual Treasury-reviewed bank payouts.
  */
 
 import React from 'react';
@@ -18,14 +18,14 @@ import { RelatedServices } from '../components/services/RelatedServices';
 import { ServiceWaitlistCTA } from '../components/services/ServiceWaitlistCTA';
 
 interface BankingPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
 export const BankingPage: React.FC<BankingPageProps> = ({ onOpenWaitlist }) => {
   const service = getServiceBySlug('banking')!;
 
   return (
-    <div className="bg-[#F8FAFC]">
+    <div className="bg-[#F8FAFC] dark:bg-[#060D1B]">
       <SEOHead
         title={service.metaTitle}
         description={service.metaDescription}
@@ -36,58 +36,58 @@ export const BankingPage: React.FC<BankingPageProps> = ({ onOpenWaitlist }) => {
       <ServiceHero
         service={service}
         onOpenWaitlist={onOpenWaitlist}
-        badgeLabel="Digital banking"
+        badgeLabel="Digital Wallet & Payouts"
       />
 
       {/* Narrative Overview */}
       <ServiceOverview
-        title="Everyday money, in one place"
-        subtitle="Accounts, wallets, transfers, and a clear history — coming soon, not open today."
+        title="Everyday NGN Accounting, Built on a Real Double-Entry Ledger"
+        subtitle="Track available balances and holds, send ₦0-fee internal wallet transfers, and manage external bank payout requests with full settlement transparency."
         category={service.category}
         narrativeParagraphs={[
-          'Managing everyday money should feel straightforward. Beyond Financials is preparing digital accounts so you can see what you have, receive money, and look back at what you spent.',
-          'When accounts open, a dedicated account number is intended to help you receive salary, transfers, and payments from clients. That service is not available yet.',
+          'Your Beyond Financials Digital Wallet is the central ledger inside the customer web portal. Every deposit, internal transfer, savings vault allocation, bill record, and payout hold is posted as a balanced double-entry record with its own reference number.',
+          'Internal transfers between verified Beyond Financials accounts carry ₦0.00 fee and verify recipient details before confirmation. External bank payout requests place a transparent ledger hold while our Treasury desk completes manual settlement review — Beyond Financials is a financial technology platform, not a licensed commercial bank, and external bank payouts are not instant.',
         ]}
         keyHighlights={[
-          'A dedicated account number linked to your profile, when accounts open',
-          'Transfers to other banks and wallets, when transfers become available',
-          'A clear history of money in and money out',
-          'Identity checks before higher-value features are opened',
-          'Savings and spending kept visually separate',
+          'Balanced double-entry NGN ledger with available balance and pending hold separation',
+          '₦0.00 internal P2P wallet transfers with recipient verification before confirmation',
+          'Guided external bank payout requests subject to manual Treasury settlement review',
+          'Progressive Tier 1–3 KYC limits and saved beneficiary management',
+          'Filterable transaction history, single-transfer receipts, and printable monthly statements',
         ]}
-        ecosystemConnectionText="Your account is meant to be the centre. Money you receive can later fund savings, bills, or a loan repayment — once those services are open."
+        ecosystemConnectionText="Your primary NGN wallet connects directly to Flexible and Time-Locked savings vaults, utility bill payments, and active loan repayment schedules in one portal."
       />
 
       {/* Capabilities & Feature Grid */}
       <FeatureGrid
         id="features"
-        badge="What to expect"
-        title="What digital banking will include"
-        subtitle="These capabilities are coming soon. They are not available today."
+        badge="Wallet Capabilities"
+        title="Inside Your Digital Wallet Workspace"
+        subtitle="Structured accounting, internal transfers, beneficiary controls, and transparent bank payout tracking."
         features={service.features}
       />
 
       {/* Segment Benefits */}
       <ServiceBenefits
-        badge="Targeted Benefits"
-        title="Built for How Nigerians Live and Work"
-        subtitle="Whether managing household cash or running a growing business, our account structure adapts to your flow."
+        badge="Designed for Real Workflows"
+        title="Built for How Nigerians Manage Everyday Cash Flow"
+        subtitle="Clear visibility for households, salaried professionals, and small business operators."
         benefits={service.benefits}
       />
 
       {/* How It Works */}
       <ServiceHowItWorks
-        badge="Onboarding Flow"
-        title="How Account Setup Works"
-        subtitle="A streamlined digital journey from initial registration to your first transaction."
+        badge="Portal Walkthrough"
+        title="How Wallet & Payout Workflows Operate"
+        subtitle="From creating your verified customer profile to sending internal transfers and tracking bank payouts."
         steps={service.workflow}
       />
 
       {/* Service FAQs */}
       <ServiceFAQ
-        badge="Regulatory & Usage"
-        title="Banking Frequently Asked Questions"
-        subtitle="What people ask before accounts open."
+        badge="Clarity & Compliance"
+        title="Digital Wallet & Payout Questions"
+        subtitle="Straightforward answers on internal transfers, manual Treasury settlement review, and KYC tiers."
         faqs={service.faqs}
       />
 
@@ -95,17 +95,17 @@ export const BankingPage: React.FC<BankingPageProps> = ({ onOpenWaitlist }) => {
       <RelatedServices
         currentSlug="banking"
         relatedSlugs={service.relatedServiceSlugs}
-        title="Connect Banking with Other Services"
-        subtitle="Discover how your account seamlessly powers automated savings, credit access, and bill payments."
+        title="Connect Your Wallet Across the Platform"
+        subtitle="See how your NGN wallet connects to goal savings vaults, transparent credit, and utility bill payments."
       />
 
-      {/* High-Converting Waitlist Strip */}
+      {/* Portal CTA Strip */}
       <ServiceWaitlistCTA
-        serviceTitle="Beyond Financials Banking"
+        serviceTitle="Beyond Financials Digital Wallet"
         interestCategory={service.waitlistInterest}
-        buttonText={service.waitlistButtonText}
-        headline="Join the banking waitlist"
-        subheadline="Register your interest. We will tell you when account opening begins. This does not reserve an account number."
+        buttonText="Open Customer Account"
+        headline="Manage Your Digital Wallet in the Web Portal"
+        subheadline="Create a free Beyond Financials account to access your NGN ledger, saved beneficiaries, and printable statements today. Native iOS and Android apps are coming soon."
         onOpenWaitlist={onOpenWaitlist}
       />
     </div>

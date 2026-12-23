@@ -13,10 +13,10 @@ import { Link } from '../router/Router';
 import { Scale, Clock, ShieldCheck, FileText, ArrowRight } from 'lucide-react';
 
 interface TermsOfServicePageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
-export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onOpenWaitlist }) => {
+export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = () => {
   return (
     <div className="min-h-screen bg-white">
       <SEOHead

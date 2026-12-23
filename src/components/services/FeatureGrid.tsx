@@ -1,13 +1,9 @@
 /**
  * Beyond Financials - Reusable Feature Card & Grid Components
- * 
- * Clean visual presentation of capabilities without claiming non-operational status.
  */
 
 import React from 'react';
 import { ServiceFeatureItem } from '../../types/services';
-import { Card } from '../ui/Card';
-import { Badge } from '../ui/Badge';
 
 export interface FeatureCardProps {
   feature: ServiceFeatureItem;
@@ -16,39 +12,29 @@ export interface FeatureCardProps {
 
 export const FeatureCard: React.FC<FeatureCardProps> = ({ feature, index }) => {
   return (
-    <Card
-      variant="default"
-      className="flex flex-col justify-between border border-gray-200/90 bg-white hover:border-[#0046AD]/40 hover:shadow-md transition-all group"
-    >
+    <div className="p-6 rounded-2xl flex flex-col justify-between border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0C172B] hover:border-[#0046AD]/40 dark:hover:border-blue-500/40 transition-colors">
       <div className="space-y-4">
-        {/* Top Header */}
-        <div className="flex items-center justify-between">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-[#0046AD] flex items-center justify-center font-mono font-bold text-xs group-hover:bg-[#0046AD] group-hover:text-white transition-colors">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-mono font-bold text-[#0046AD] dark:text-blue-400 tabular-nums">
             {String(index + 1).padStart(2, '0')}
-          </div>
+          </span>
           {feature.tag && (
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200">
+            <span className="font-medium text-slate-500 dark:text-slate-400">
               {feature.tag}
             </span>
           )}
         </div>
 
-        {/* Content */}
         <div className="space-y-2">
-          <h3 className="text-base sm:text-lg font-bold font-display text-[#001B40] group-hover:text-[#0046AD] transition-colors">
+          <h3 className="text-base sm:text-lg font-bold font-display text-[#001B40] dark:text-white">
             {feature.title}
           </h3>
-          <p className="text-xs sm:text-sm text-gray-500 leading-relaxed font-normal">
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             {feature.description}
           </p>
         </div>
       </div>
-
-      <div className="pt-4 mt-4 border-t border-gray-100 flex items-center justify-between text-xs text-slate-400">
-        <span className="text-[11px] font-semibold text-slate-500">Not yet available</span>
-        <span className="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" />
-      </div>
-    </Card>
+    </div>
   );
 };
 
@@ -62,31 +48,32 @@ export interface FeatureGridProps {
 
 export const FeatureGrid: React.FC<FeatureGridProps> = ({
   id = 'features',
-  badge = 'Engineered Capabilities',
+  badge = 'Platform Capabilities',
   title,
   subtitle,
   features,
 }) => {
   return (
-    <section id={id} className="py-20 bg-[#F8FAFC] border-b border-gray-100">
+    <section
+      id={id}
+      className="py-20 bg-[#F8FAFC] dark:bg-[#060D1B] border-b border-slate-200/70 dark:border-slate-800"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        {/* Section Header */}
-        <div className="max-w-3xl space-y-4">
-          <Badge variant="blue" size="md">
+        <div className="max-w-3xl space-y-3">
+          <p className="text-xs font-semibold tracking-wide text-[#0046AD] dark:text-blue-400">
             {badge}
-          </Badge>
-          <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] tracking-tight">
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight text-balance">
             {title}
           </h2>
-          <p className="text-base sm:text-lg text-gray-500 leading-relaxed font-normal">
+          <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
             {subtitle}
           </p>
         </div>
 
-        {/* Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {features.map((feat, idx) => (
-            <FeatureCard key={idx} feature={feat} index={idx} />
+            <FeatureCard key={feat.title} feature={feat} index={idx} />
           ))}
         </div>
       </div>

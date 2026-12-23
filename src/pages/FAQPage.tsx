@@ -1,34 +1,25 @@
 /**
- * Beyond Financials - Comprehensive FAQ & Knowledge Hub
- * 
- * Route: /faq
- * Purpose: Provide transparent, exhaustive, and categorized answers to visitor questions
- * covering the platform foundation, Phase 1 deliverables, and roadmap scopes.
+ * Beyond Financials - Comprehensive FAQ & Knowledge Hub (/faq)
+ *
+ * Categorized, searchable answers covering the customer web portal,
+ * all financial product workspaces, honest operational boundaries,
+ * security controls, and upcoming iOS & Android apps.
  */
 
 import React, { useState, useMemo } from 'react';
 import { SEOHead } from '../components/seo/SEOHead';
-import { Badge } from '../components/ui/Badge';
 import { Link } from '../router/Router';
+import { useAuth } from '../providers/AuthProvider';
 import {
   Search,
   ChevronDown,
   ChevronUp,
   HelpCircle,
   ArrowRight,
-  Landmark,
-  PiggyBank,
-  HandCoins,
-  ReceiptText,
-  TrendingUp,
-  Coins,
-  ShieldCheck,
-  Users,
-  Sparkles,
 } from 'lucide-react';
 
 interface FAQPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
 interface FAQItem {
@@ -37,221 +28,218 @@ interface FAQItem {
   categoryLabel: string;
   question: string;
   answer: string;
-  badge?: string;
+  statusNote?: string;
 }
 
-export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
+const FAQ_ITEMS: FAQItem[] = [
+  // General & Platform
+  {
+    id: 'gen-0',
+    category: 'general',
+    categoryLabel: 'Platform Overview',
+    question: 'What happens after I create a Beyond Financials account?',
+    answer:
+      'Create your Beyond Financials account and access your customer web portal. Some financial services and external integrations are being introduced progressively and may require additional verification or availability confirmation. After registering, we send a verification email so you can confirm your email address. Account registration does not guarantee loan approval, investment eligibility, immediate access to every financial service, external bank transfer availability, third-party bill fulfillment, or automated identity verification.',
+    statusNote: 'Account Onboarding',
+  },
+  {
+    id: 'gen-1',
+    category: 'general',
+    categoryLabel: 'Platform Overview',
+    question: 'What is Beyond Financials and what can I do in the portal today?',
+    answer:
+      'Beyond Financials (beyondfinancials.ng) is a Nigerian digital financial technology platform uniting an NGN double-entry digital wallet, ₦0-fee internal wallet transfers, Flexible and Time-Locked internal ledger savings vaults, indicative loan quotes and applications, utility bill records, external bank payout requests, investor suitability profiling, and optional WebAuthn passkeys on supported devices inside one responsive web portal.',
+    statusNote: 'Web Portal',
+  },
+  {
+    id: 'gen-2',
+    category: 'general',
+    categoryLabel: 'Platform Overview',
+    question: 'Is Beyond Financials a licensed commercial bank?',
+    answer:
+      'No. Beyond Financials is a financial technology platform, not a licensed commercial bank, and does not claim Central Bank of Nigeria (CBN) commercial banking licensing or NDIC deposit insurance. Your internal NGN wallet ledger does not imply direct live commercial banking connectivity.',
+    statusNote: 'Regulatory Clarity',
+  },
+  {
+    id: 'gen-3',
+    category: 'general',
+    categoryLabel: 'Platform Overview',
+    question: 'Do I need separate accounts for savings, loans, and utility bills?',
+    answer:
+      'No. One verified Beyond Financials customer profile unlocks every workspace inside the customer web portal, reconciled on a single double-entry NGN ledger.',
+  },
+  // Digital Wallet & Payouts
+  {
+    id: 'bank-1',
+    category: 'banking',
+    categoryLabel: 'Digital Wallet & Payouts',
+    question: 'How do internal wallet transfers work?',
+    answer:
+      'Inside the customer web portal, you can verify recipient wallet details before confirming and transfer NGN between verified Beyond Financials accounts at ₦0.00 internal fee. Every transfer posts as a balanced double-entry record with a unique reference ID and printable receipt.',
+    statusNote: 'Web Portal',
+  },
+  {
+    id: 'bank-2',
+    category: 'banking',
+    categoryLabel: 'Digital Wallet & Payouts',
+    question: 'Are external bank payouts instant?',
+    answer:
+      'No. When you submit an external bank payout request from your NGN wallet, the requested amount is placed on a transparent ledger hold and reviewed manually by our Treasury team before external settlement is confirmed. You can monitor every payout status inside the Payouts workspace.',
+    statusNote: 'Manual Treasury Review',
+  },
+  {
+    id: 'bank-3',
+    category: 'banking',
+    categoryLabel: 'Digital Wallet & Payouts',
+    question: 'How do KYC verification tiers affect my wallet limits?',
+    answer:
+      'Beyond Financials uses progressive KYC tiers (Tier 1 through Tier 3). Uploading verification documents inside your authenticated portal profile initiates manual Compliance review; approved tiers raise single-transfer and daily outgoing caps transparently.',
+  },
+  // Savings Vaults
+  {
+    id: 'sav-1',
+    category: 'savings',
+    categoryLabel: 'Savings Vaults',
+    question: 'What is the difference between Flexible and Time-Locked vaults?',
+    answer:
+      'Flexible Savings Vaults let you separate emergency or short-term funds from your spending wallet and move principal back whenever needed. Time-Locked Goal Vaults assign a chosen maturity date to help protect rent, tuition, or long-term savings targets from impulse withdrawals.',
+    statusNote: 'Web Portal',
+  },
+  {
+    id: 'sav-2',
+    category: 'savings',
+    categoryLabel: 'Savings Vaults',
+    question: 'Does Beyond Financials pay or guarantee fixed interest rates on savings?',
+    answer:
+      'No. Beyond Financials Savings Vaults operate as non-interest-bearing internal double-entry ledger goal vaults (0% advertised interest). They are not an investment product, do not represent independently safeguarded bank deposits, and we never fabricate interest percentages or promise guaranteed returns.',
+  },
+  // Credit & Loans
+  {
+    id: 'loan-1',
+    category: 'loans',
+    categoryLabel: 'Credit & Loans',
+    question: 'How do credit quotes and loan underwriting work?',
+    answer:
+      'Verified customers can preview indicative principal, tenure, monthly instalment, and total repayment schedules inside the Loans workspace before submitting an application. Indicative quotes do not represent approved loans. Every request enforces a 60% debt-to-income (DTI) affordability cap and undergoes manual KYC and credit underwriting review, and submitting an application never guarantees approval.',
+    statusNote: 'Manual Underwriting',
+  },
+  {
+    id: 'loan-2',
+    category: 'loans',
+    categoryLabel: 'Credit & Loans',
+    question: 'Will Beyond Financials ever scrape my phone contacts or contact family about a loan?',
+    answer:
+      'Never. Beyond Financials permanently prohibits contact-list scraping, third-party shaming, and unauthorized outreach to your friends, family, or employer. All credit communication happens directly and respectfully with you.',
+  },
+  // Utility Bills
+  {
+    id: 'pay-1',
+    category: 'payments',
+    categoryLabel: 'Utility Bills',
+    question: 'Which utility bill categories are in the Bills workspace, and how do they settle?',
+    answer:
+      'The Bills workspace organizes Airtime, Mobile Data, Electricity DISCOs, and Cable TV payments alongside saved biller references and printable receipts. Currently, bill transactions settle on the Beyond Financials internal ledger; live third-party external utility vendor fulfillment integrations are upcoming and clearly marked until activated.',
+    statusNote: 'Live Vendors Upcoming',
+  },
+  // Investments & Capital Markets
+  {
+    id: 'inv-1',
+    category: 'investments',
+    categoryLabel: 'Investments & Capital Markets',
+    question: 'Can I trade live stocks or SEC-regulated securities on Beyond Financials today?',
+    answer:
+      'No. Today, the Capital Markets workspace supports investor risk-suitability profiling and internal fixed-income ledger tracking. Live regulated brokerage execution, stock exchange trading, SEC-licensed asset management, and CSCS depository settlement are NOT operational today and remain planned for licensed partner phases.',
+    statusNote: 'Expanding Scope',
+  },
+  {
+    id: 'inv-2',
+    category: 'investments',
+    categoryLabel: 'Investments & Capital Markets',
+    question: 'Does Beyond Financials guarantee investment returns?',
+    answer:
+      'No. Investments involve risk of principal loss and returns are never guaranteed. We do not publish speculative yield tables or fabricated performance histories.',
+  },
+  // Wealth & Digital Assets
+  {
+    id: 'cry-1',
+    category: 'crypto',
+    categoryLabel: 'Wealth & Digital Assets',
+    question: 'Is live cryptocurrency trading, FX conversion, or digital asset custody operational?',
+    answer:
+      'No. Inside the Wealth workspace today, you can view your consolidated NGN summary, complete suitability profiling, and follow a reference-only asset watchlist (without live market price feeds). Live cryptocurrency buying, selling, FX swaps, and digital asset custody are NOT operational today.',
+    statusNote: 'Coming Soon',
+  },
+  // Mobile Apps & Web Portal
+  {
+    id: 'mob-1',
+    category: 'mobile',
+    categoryLabel: 'Mobile Apps & Web Portal',
+    question: 'Are the Beyond Financials iOS and Android apps available to download yet?',
+    answer:
+      'Official native iOS (Apple App Store) and Android (Google Play) applications are Coming Soon. There are no store download links yet—do not trust unofficial APK downloads or third-party app listings. In the meantime, the full Beyond Financials customer portal is responsive and available today right from your mobile or desktop browser.',
+    statusNote: 'iOS & Android Coming Soon',
+  },
+  {
+    id: 'mob-2',
+    category: 'mobile',
+    categoryLabel: 'Mobile Apps & Web Portal',
+    question: 'Will my web portal account carry over to the iOS and Android apps when they launch?',
+    answer:
+      'Yes. Your verified customer profile, NGN ledger balance, savings vaults, beneficiaries, and security settings live on the same platform backend and will carry directly into the official mobile apps once released.',
+  },
+  // Security & Privacy
+  {
+    id: 'sec-1',
+    category: 'security',
+    categoryLabel: 'Security & Privacy',
+    question: 'How is my account and personal information protected?',
+    answer:
+      'Authenticated sessions rely on HttpOnly cookies, strict CSRF origin checks, rate-limited authentication, and optional WebAuthn passkeys on supported devices and browsers. KYC documents are encrypted at rest for manual Compliance review only, sensitive administrative actions enforce RBAC with five-minute step-up reauthentication, and public forms never request BVN, NIN, passwords, or card PINs.',
+  },
+  {
+    id: 'sec-2',
+    category: 'security',
+    categoryLabel: 'Security & Privacy',
+    question: 'How do I report a security issue or suspicious message?',
+    answer:
+      'Never share your password, OTP, or PIN with anyone. To report a security concern or phishing attempt, email security@beyondfinancials.ng or reach out via our official Contact page.',
+  },
+];
+
+export const FAQPage: React.FC<FAQPageProps> = () => {
+  const { isAuthenticated } = useAuth();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [openItems, setOpenItems] = useState<Record<string, boolean>>({
+    'gen-0': true,
     'gen-1': true,
   });
 
   const categories = [
     { id: 'all', label: 'All Questions' },
-    { id: 'general', label: 'General & Foundation' },
-    { id: 'banking', label: 'Digital Banking' },
-    { id: 'savings', label: 'Disciplined Savings' },
-    { id: 'loans', label: 'Loans & Credit' },
-    { id: 'payments', label: 'Utility Payments' },
-    { id: 'investments', label: 'Investments (Roadmap)' },
-    { id: 'crypto', label: 'Digital Assets (Roadmap)' },
+    { id: 'general', label: 'Platform Overview' },
+    { id: 'banking', label: 'Digital Wallet & Payouts' },
+    { id: 'savings', label: 'Savings Vaults' },
+    { id: 'loans', label: 'Credit & Loans' },
+    { id: 'payments', label: 'Utility Bills' },
+    { id: 'investments', label: 'Investments' },
+    { id: 'crypto', label: 'Wealth & Digital Assets' },
+    { id: 'mobile', label: 'Mobile Apps & Portal' },
     { id: 'security', label: 'Security & Privacy' },
-    { id: 'waitlist', label: 'Waitlist & Early Access' },
-  ];
-
-  const faqItems: FAQItem[] = [
-    // General
-    {
-      id: 'gen-1',
-      category: 'general',
-      categoryLabel: 'General & Foundation',
-      question: 'What is Beyond Financials and what is its core purpose?',
-      answer:
-        'Beyond Financials (beyondfinancials.ng) is a unified digital financial ecosystem designed to bring personal banking, goal savings, accessible credit, and utility payments into a single, dependable relationship for individuals, salary earners, entrepreneurs, and businesses across Nigeria.',
-      badge: 'Core',
-    },
-    {
-      id: 'gen-2',
-      category: 'general',
-      categoryLabel: 'General & Foundation',
-      question: 'Is Beyond Financials currently operational for live transactions?',
-      answer:
-        'Not yet. You can explore the services we plan to offer and join the waitlist. You cannot deposit, transfer, save, borrow, or trade on this website today.',
-      badge: 'Pre-Launch',
-    },
-    {
-      id: 'gen-3',
-      category: 'general',
-      categoryLabel: 'General & Foundation',
-      question: 'Is Beyond Financials a commercial bank?',
-      answer:
-        'No. Beyond Financials is not a bank and does not claim a banking licence. Future account services will be offered only after the approvals those services require are in place.',
-    },
-    // Banking
-    {
-      id: 'bank-1',
-      category: 'banking',
-      categoryLabel: 'Digital Banking',
-      question: 'Will I get an account number?',
-      answer:
-        'That is the plan. When accounts open, a dedicated account number is intended to help you receive salary and transfers. Accounts are not open yet, and joining the waitlist does not reserve a number.',
-      badge: 'Coming Soon',
-    },
-    {
-      id: 'bank-2',
-      category: 'banking',
-      categoryLabel: 'Digital Banking',
-      question: 'What will I need to open an account?',
-      answer:
-        'Identity checks will be required before an account can be used. The exact documents will be published before accounts open. This website never asks for your BVN, NIN, or password.',
-    },
-    {
-      id: 'bank-3',
-      category: 'banking',
-      categoryLabel: 'Digital Banking',
-      question: 'Are there monthly account maintenance fees?',
-      answer:
-        'Account fees have not been published. We will not claim that accounts are free until that is confirmed in writing before launch.',
-    },
-    // Savings
-    {
-      id: 'sav-1',
-      category: 'savings',
-      categoryLabel: 'Disciplined Savings',
-      question: 'Will I be able to save money?',
-      answer:
-        'Yes, that is the plan. Flexible savings and goal savings are coming soon. Interest rates, minimum balances, and withdrawal rules are not published.',
-      badge: 'Coming Soon',
-    },
-    {
-      id: 'sav-2',
-      category: 'savings',
-      categoryLabel: 'Disciplined Savings',
-      question: 'Does Beyond Financials promise fixed or guaranteed high returns on savings?',
-      answer:
-        'No. We do not promise returns. Any rate will be published only when it is real, before savings open.',
-    },
-    // Loans
-    {
-      id: 'loan-1',
-      category: 'loans',
-      categoryLabel: 'Loans & Credit',
-      question: 'Can I apply for a loan right now on this website?',
-      answer:
-        'Not yet. Join the loan interest list if you want to hear when applications open. That is not an application and not an approval. Rates, amounts, and eligibility are not published.',
-      badge: 'Priority',
-    },
-    {
-      id: 'loan-2',
-      category: 'loans',
-      categoryLabel: 'Loans & Credit',
-      question: 'How does Beyond Financials ensure ethical debt recovery?',
-      answer:
-        'We will not scrape your contacts or message people you know about a loan. Any future lending will be discussed with you directly, with terms shown before you accept.',
-    },
-    {
-      id: 'loan-3',
-      category: 'loans',
-      categoryLabel: 'Loans & Credit',
-      question: 'What loan products will be supported?',
-      answer:
-        'We are preparing financing for salary earners, civil servants, entrepreneurs, business owners, and households. Product names, amounts, and rates will be published only when they are confirmed.',
-    },
-    // Payments
-    {
-      id: 'pay-1',
-      category: 'payments',
-      categoryLabel: 'Utility Payments',
-      question: 'Which utility billers and providers will be supported?',
-      answer:
-        'We plan to support airtime, mobile data, electricity, cable TV, internet, and selected government and education payments. The exact list will be confirmed when payments open. You cannot pay a bill on this website today.',
-      badge: 'Coming Soon',
-    },
-    {
-      id: 'pay-2',
-      category: 'payments',
-      categoryLabel: 'Utility Payments',
-      question: 'What happens if an electricity meter token generation fails?',
-      answer:
-        'Payments are not live. When they are, each payment is intended to show whether it completed, so you are not left guessing.',
-    },
-    // Investments
-    {
-      id: 'inv-1',
-      category: 'investments',
-      categoryLabel: 'Investments (Roadmap)',
-      question: 'When will investment products be available?',
-      answer:
-        'Investments are planned for later and are not available. There are no products or returns to view today. We will not offer them until the permissions those services require are in place.',
-      badge: 'Planned',
-    },
-    {
-      id: 'inv-2',
-      category: 'investments',
-      categoryLabel: 'Investments (Roadmap)',
-      question: 'Does Beyond Financials guarantee investment returns?',
-      answer:
-        'No. Investments can lose money. We do not promise returns, and this website does not show performance.',
-    },
-    // Crypto
-    {
-      id: 'cry-1',
-      category: 'crypto',
-      categoryLabel: 'Digital Assets (Roadmap)',
-      question: 'Are cryptocurrency swaps or wallets live today?',
-      answer:
-        'No. Digital-asset services are planned and are not available. We do not show prices, and we do not claim the approvals those services would need.',
-      badge: 'Planned',
-    },
-    // Security & Privacy
-    {
-      id: 'sec-1',
-      category: 'security',
-      categoryLabel: 'Security & Privacy',
-      question: 'How is my personal information protected?',
-      answer:
-        'Public forms do not collect identity numbers or passwords. We design privacy around the Nigeria Data Protection Act: collect less, protect what we hold, and explain why. Final legal terms will be published before commercial launch.',
-    },
-    {
-      id: 'sec-2',
-      category: 'security',
-      categoryLabel: 'Security & Privacy',
-      question: 'Will Beyond Financials ever ask for my password or card PIN?',
-      answer:
-        'Never. Beyond Financials representatives, support agents, and automated forms will never ask for your account password, card PIN, OTP, or recovery secrets. Never share these credentials with anyone.',
-    },
-    // Waitlist
-    {
-      id: 'wait-1',
-      category: 'waitlist',
-      categoryLabel: 'Waitlist & Early Access',
-      question: 'Is there a cost or fee to join the waitlist?',
-      answer:
-        'No. Joining the Beyond Financials early access waitlist is 100% free and requires only basic contact details and your product preferences.',
-    },
-    {
-      id: 'wait-2',
-      category: 'waitlist',
-      categoryLabel: 'Waitlist & Early Access',
-      question: 'What benefits do waitlist members receive?',
-      answer:
-        'Waitlist members hear from us as launch approaches and can tell us which services they care about. A place on the list is not an account, a fee waiver, or a loan approval.',
-    },
   ];
 
   const filteredItems = useMemo(() => {
-    return faqItems.filter((item) => {
-      const matchesCategory =
-        selectedCategory === 'all' || item.category === selectedCategory;
+    const query = searchQuery.trim().toLowerCase();
+    return FAQ_ITEMS.filter((item) => {
+      const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
       const matchesQuery =
-        searchQuery.trim() === '' ||
-        item.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.answer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.categoryLabel.toLowerCase().includes(searchQuery.toLowerCase());
+        query === '' ||
+        item.question.toLowerCase().includes(query) ||
+        item.answer.toLowerCase().includes(query) ||
+        item.categoryLabel.toLowerCase().includes(query);
       return matchesCategory && matchesQuery;
     });
-  }, [selectedCategory, searchQuery, faqItems]);
+  }, [selectedCategory, searchQuery]);
 
   const toggleItem = (id: string) => {
     setOpenItems((prev) => ({
@@ -261,35 +249,28 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white dark:bg-[#060D1B]">
       <SEOHead
-        title="Frequently Asked Questions - Beyond Financials Help Hub"
-        description="Answers about Beyond Financials, the waitlist, banking, savings, loans, payments, investments, and digital assets. Services are not live yet."
+        title="Frequently Asked Questions | Beyond Financials Help Hub"
+        description="Straightforward answers on the Beyond Financials web portal, NGN wallet, savings vaults, credit underwriting, utility bills, wealth tracking, security, and upcoming mobile apps."
         canonicalPath="/faq"
       />
 
       {/* Hero Section */}
-      <section className="relative pt-16 pb-20 bg-linear-to-b from-[#001B40] to-[#002866] text-white overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#FBBF24_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
+      <section className="relative pt-14 pb-20 lg:pt-20 lg:pb-24 bg-gradient-to-b from-[#001B40] to-[#042454] text-white border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="max-w-3xl space-y-5">
+            <p className="text-xs sm:text-sm font-semibold text-[#FBBF24]">
+              Knowledge &amp; FAQ Hub
+            </p>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-8">
-          <div className="max-w-3xl space-y-4">
-            <div className="flex items-center gap-2">
-              <Badge variant="warning" size="md">
-                Knowledge & FAQ Hub
-              </Badge>
-              <span className="text-xs font-mono text-blue-200">
-                Transparent & Honest Answers
-              </span>
-            </div>
-
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold font-display tracking-tight text-white leading-tight">
+            <h1 className="text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold font-display tracking-tight text-white leading-[1.08] text-balance">
               Clear answers to your{' '}
               <span className="text-[#FBBF24]">key questions</span>.
             </h1>
 
-            <p className="text-lg sm:text-xl text-slate-300 leading-relaxed max-w-2xl">
-              What Beyond Financials will offer, what you can do today, and how your information will be treated.
+            <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-2xl">
+              Honest answers on how every Beyond Financials workspace works today, where manual review applies, and what is coming soon on iOS and Android.
             </p>
           </div>
 
@@ -299,15 +280,17 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
               <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search questions (e.g. waitlist, loans, savings, crypto)..."
+                aria-label="Search frequently asked questions"
+                placeholder="Search questions (e.g. wallet, savings, loans, mobile apps, security)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-12 pr-4 py-4 rounded-2xl bg-white text-slate-800 placeholder-slate-400 text-sm focus:outline-none focus:ring-3 focus:ring-[#FBBF24] shadow-lg transition-all"
+                className="w-full pl-12 pr-16 py-4 rounded-xl bg-white dark:bg-[#0C172B] text-slate-900 dark:text-white placeholder-slate-400 text-sm border border-transparent dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#FBBF24] transition-all"
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white cursor-pointer"
                 >
                   Clear
                 </button>
@@ -318,18 +301,19 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
       </section>
 
       {/* Main FAQ Content */}
-      <section className="py-16 bg-[#F8FAFC]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          {/* Category Filter Chips */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <section className="py-16 bg-[#F8FAFC] dark:bg-[#060D1B]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          {/* Category Filter Controls */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-2">
             {categories.map((cat) => (
               <button
                 key={cat.id}
+                type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   selectedCategory === cat.id
-                    ? 'bg-[#0046AD] text-white shadow-xs'
-                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-gray-200'
+                    ? 'bg-[#001B40] dark:bg-[#0046AD] text-white'
+                    : 'bg-white dark:bg-[#0C172B] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
                 }`}
               >
                 {cat.label}
@@ -338,9 +322,9 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
           </div>
 
           {/* Results Summary */}
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>
-              Showing <strong className="text-slate-800">{filteredItems.length}</strong>{' '}
+              Showing <strong className="text-slate-800 dark:text-white">{filteredItems.length}</strong>{' '}
               {filteredItems.length === 1 ? 'question' : 'questions'}
             </span>
             {searchQuery && (
@@ -352,51 +336,36 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
 
           {/* FAQ Accordion List */}
           {filteredItems.length > 0 ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {filteredItems.map((item) => {
                 const isOpen = Boolean(openItems[item.id]);
                 return (
                   <div
                     key={item.id}
-                    className="bg-white border border-gray-200/90 rounded-2xl overflow-hidden shadow-2xs transition-all"
+                    className="bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden transition-colors"
                   >
                     <button
+                      type="button"
                       onClick={() => toggleItem(item.id)}
-                      className="w-full px-6 py-5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50/70 transition-colors"
+                      className="w-full px-6 py-5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                       aria-expanded={isOpen}
                     >
-                      <div className="space-y-1.5 pr-4">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#0046AD]">
-                            {item.categoryLabel}
-                          </span>
-                          {item.badge && (
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                                item.badge === 'Coming Soon'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : item.badge === 'Priority'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : item.badge === 'Pre-Launch'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-slate-100 text-slate-700'
-                              }`}
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="text-base sm:text-lg font-bold font-display text-[#001B40]">
+                      <div className="space-y-1 pr-4">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#0046AD] dark:text-blue-400">
+                          {item.categoryLabel}
+                          {item.statusNote ? ` · ${item.statusNote}` : ''}
+                        </p>
+                        <h3 className="text-base sm:text-lg font-bold font-display text-[#001B40] dark:text-white">
                           {item.question}
                         </h3>
                       </div>
-                      <div className="p-1.5 rounded-full bg-blue-50 text-[#0046AD] shrink-0">
-                        {isOpen ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                      <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0046AD] dark:text-blue-400 shrink-0">
+                        {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                       </div>
                     </button>
 
                     {isOpen && (
-                      <div className="px-6 pb-6 pt-2 text-sm text-slate-600 leading-relaxed border-t border-gray-100 bg-[#F8FAFC]/50">
+                      <div className="px-6 pb-6 pt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-slate-800/80">
                         {item.answer}
                       </div>
                     )}
@@ -405,20 +374,21 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
               })}
             </div>
           ) : (
-            <div className="text-center py-16 bg-white rounded-2xl border border-gray-200 p-8 space-y-4">
-              <HelpCircle className="w-10 h-10 text-slate-300 mx-auto" />
-              <h3 className="text-lg font-bold text-[#001B40]">
+            <div className="text-center py-16 bg-white dark:bg-[#0C172B] rounded-2xl border border-slate-200 dark:border-slate-800 p-8 space-y-4">
+              <HelpCircle className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
+              <h3 className="text-lg font-bold font-display text-[#001B40] dark:text-white">
                 No questions found matching your search
               </h3>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">
-                Try searching for different keywords, or browse questions by category using the filter chips above.
+              <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Try different keywords or reset your filters to browse all categories.
               </p>
               <button
+                type="button"
                 onClick={() => {
                   setSearchQuery('');
                   setSelectedCategory('all');
                 }}
-                className="px-4 py-2 rounded-full bg-[#0046AD] text-white text-xs font-bold hover:bg-blue-800 transition-colors cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-[#0046AD] text-white text-xs font-bold hover:bg-blue-700 transition-colors cursor-pointer"
               >
                 Reset Filters
               </button>
@@ -428,20 +398,20 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
       </section>
 
       {/* Still Have Questions? / Contact Route */}
-      <section className="py-16 bg-white border-t border-gray-200">
+      <section className="py-16 bg-white dark:bg-[#0C172B] border-t border-slate-200 dark:border-slate-800">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="p-8 sm:p-10 rounded-2xl bg-slate-50 border border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-6 text-center sm:text-left">
+          <div className="p-8 sm:p-10 rounded-2xl bg-[#F8FAFC] dark:bg-[#060D1B] border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-6 text-center sm:text-left">
             <div className="space-y-1.5">
-              <h3 className="text-xl font-bold text-[#001B40]">
+              <h3 className="text-xl font-bold font-display text-[#001B40] dark:text-white">
                 Still have a specific question?
               </h3>
-              <p className="text-sm text-slate-600 max-w-md">
-                Our support and partnership representatives are ready to answer your enquiries.
+              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md">
+                Our support, compliance, and partnership teams are ready to assist you.
               </p>
             </div>
             <Link
               to="/contact"
-              className="px-6 py-3 rounded-full bg-[#0046AD] text-white font-bold text-sm hover:bg-blue-800 transition-colors shrink-0 flex items-center gap-2"
+              className="px-6 py-3 rounded-xl bg-[#0046AD] text-white font-bold text-sm hover:bg-blue-700 transition-colors shrink-0 inline-flex items-center gap-2 whitespace-nowrap"
             >
               <span>Contact Us</span>
               <ArrowRight className="w-4 h-4" />
@@ -450,34 +420,34 @@ export const FAQPage: React.FC<FAQPageProps> = ({ onOpenWaitlist }) => {
         </div>
       </section>
 
-      {/* Waitlist CTA Banner */}
-      <section className="py-20 bg-[#001B40] text-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-8">
+      {/* Portal CTA Banner */}
+      <section className="py-20 bg-[#001B40] text-white border-t border-white/10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7">
           <div className="space-y-3">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#FBBF24]">
-              Priority Early Access
-            </span>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display">
-              Ready to Experience Beyond Financials?
+            <p className="text-xs font-semibold tracking-wide text-[#FBBF24]">
+              Customer Web Portal · iOS &amp; Android Coming Soon
+            </p>
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display text-balance">
+              Ready to Explore Beyond Financials?
             </h2>
             <p className="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Register your interest now to receive priority onboarding and updates as we progress toward public release.
+              Create your free account to explore the responsive customer web portal today, or browse our complete product catalog.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <button
-              onClick={() => onOpenWaitlist()}
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-[#FBBF24] text-[#001B40] font-bold text-base hover:bg-yellow-400 active:bg-yellow-500 transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2"
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
+            <Link
+              to={isAuthenticated ? '/app' : '/register'}
+              className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#FBBF24] text-[#001B40] font-bold text-sm sm:text-base hover:bg-amber-300 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <span>Join the Waitlist</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
+              <span>{isAuthenticated ? 'Open Customer Portal' : 'Create Free Account'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
             <Link
               to="/services"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-white/10 hover:bg-white/15 text-white font-bold text-base transition-colors border border-white/20 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm sm:text-base transition-colors border border-white/20 inline-flex items-center justify-center whitespace-nowrap"
             >
-              <span>View All Services</span>
+              Explore All Products
             </Link>
           </div>
         </div>

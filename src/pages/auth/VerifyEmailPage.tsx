@@ -7,6 +7,7 @@
 import React, { useState } from 'react';
 import { Link } from '../../router/Router';
 import { useAuth } from '../../providers/AuthProvider';
+import { apiFetch } from '../../utils/apiSession';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { CheckCircle2, AlertCircle, Mail } from 'lucide-react';
 
@@ -30,7 +31,7 @@ export const VerifyEmailPage: React.FC = () => {
     setMessage(null);
 
     try {
-      const response = await fetch('/api/auth/verify-email', {
+      const response = await apiFetch('/api/auth/verify-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),

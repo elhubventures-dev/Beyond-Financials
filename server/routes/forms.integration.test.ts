@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { resetAuthRateLimitsForTests } from '../middleware/authRateLimit';
 import { createApp } from '../app';
 import { leadStore } from '../services/leadStore';
+import { rateLimitStore } from '../services/rateLimitStore';
 import {
   EmailTransport,
   EmailTransportPayload,
@@ -435,9 +436,27 @@ test('login failure, profile update, and password-change failure do not send mai
 test('production responses do not include reset or verification tokens', async () => {
   const previous = process.env.NODE_ENV;
   const previousBase = process.env.APP_BASE_URL;
+  const previousIpSalt = process.env.IP_HASH_SALT;
   resetAuthRateLimitsForTests();
+  // Production rate limiting refuses in-memory fallback when PostgreSQL is unconfigured;
+  // attach a simulated PostgreSQL executor while still in NODE_ENV=test.
+  rateLimitStore.setQueryExecutorForTests(async () => ({
+    command: 'INSERT',
+    rowCount: 1,
+    oid: 0,
+    fields: [],
+    rows: [
+      {
+        hit_count: 1,
+        reset_at: new Date(Date.now() + 60_000),
+        server_now: new Date(),
+      } as never,
+    ],
+  }));
   process.env.NODE_ENV = 'production';
   process.env.APP_BASE_URL = 'https://beyondfinancials.ng';
+  process.env.IP_HASH_SALT =
+    previousIpSalt || 'a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00';
   delete process.env.RESEND_API_KEY;
   try {
     const email = `prod.${Date.now()}@example.com`;
@@ -465,9 +484,12 @@ test('production responses do not include reset or verification tokens', async (
     assert.equal(reset.status, 200);
     assert.equal(reset.json.data?.devResetToken, undefined);
   } finally {
+    rateLimitStore.setQueryExecutorForTests(null);
     process.env.NODE_ENV = previous;
     if (previousBase === undefined) delete process.env.APP_BASE_URL;
     else process.env.APP_BASE_URL = previousBase;
+    if (previousIpSalt === undefined) delete process.env.IP_HASH_SALT;
+    else process.env.IP_HASH_SALT = previousIpSalt;
     setEmailTransportForTests(transport);
   }
 });
@@ -537,28 +559,37 @@ test('admin lead routes stay protected and notes do not send email', async () =>
   });
   assert.equal(unauthNotes.status, 401);
 
-  const notes = await request(`/api/admin/leads/${leadId}/notes`, {
-    method: 'PATCH',
-    headers: { 'x-admin-key': process.env.ADMIN_API_KEY || '' },
-    body: { notes: 'Reviewed internally' },
-  });
-  assert.equal(notes.status, 200);
-  assert.equal(sent.length, afterCreate);
+  const prevBreakGlass = process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS;
+  process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS = 'true';
+  try {
+    const notes = await request(`/api/admin/leads/${leadId}/notes`, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': process.env.ADMIN_API_KEY || '' },
+      body: { notes: 'Reviewed internally' },
+    });
+    assert.equal(notes.status, 200);
+    assert.equal(sent.length, afterCreate);
 
-  const status = await request(`/api/admin/leads/${leadId}/status`, {
-    method: 'PATCH',
-    headers: { 'x-admin-key': process.env.ADMIN_API_KEY || '' },
-    body: { status: 'CONTACTED', note: 'Called back' },
-  });
-  assert.equal(status.status, 200);
-  assert.equal(sent.length, afterCreate);
-  assert.ok(beforeCount >= 0);
+    const status = await request(`/api/admin/leads/${leadId}/status`, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': process.env.ADMIN_API_KEY || '' },
+      body: { status: 'CONTACTED', note: 'Called back' },
+    });
+    assert.equal(status.status, 200);
+    assert.equal(sent.length, afterCreate);
+    assert.ok(beforeCount >= 0);
+  } finally {
+    if (prevBreakGlass === undefined) delete process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS;
+    else process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS = prevBreakGlass;
+  }
 });
 
 test('admin credentials fail closed when missing and succeed only for the configured key', async () => {
   const configured = process.env.ADMIN_API_KEY;
+  const prevBreakGlass = process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS;
   const knownFallback = 'bf_admin_dev_key_2026';
   delete process.env.ADMIN_API_KEY;
+  process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS = 'true';
   try {
     const missing = await request('/api/admin/leads');
     assert.equal(missing.status, 503);
@@ -591,6 +622,8 @@ test('admin credentials fail closed when missing and succeed only for the config
   } finally {
     if (configured === undefined) delete process.env.ADMIN_API_KEY;
     else process.env.ADMIN_API_KEY = configured;
+    if (prevBreakGlass === undefined) delete process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS;
+    else process.env.ENABLE_ADMIN_API_KEY_BREAK_GLASS = prevBreakGlass;
   }
 });
 
@@ -619,7 +652,7 @@ test('unsubscribe link from a waitlist email updates the lead and does not requi
     body: { token: created.json.data.referenceId },
   });
   assert.equal(guessed.status, 400);
-  assert.equal(leadStore.getLeadById(created.json.data.referenceId)?.status, 'NEW');
+  assert.equal((await leadStore.getLeadById(created.json.data.referenceId))?.status, 'NEW');
 
   const response = await request('/api/waitlist/unsubscribe', {
     method: 'POST',
@@ -628,7 +661,7 @@ test('unsubscribe link from a waitlist email updates the lead and does not requi
   assert.equal(response.status, 200);
   assert.equal(sent.length, before);
 
-  const lead = leadStore.getLeadById(created.json.data.referenceId);
+  const lead = await leadStore.getLeadById(created.json.data.referenceId);
   assert.equal(lead?.status, 'UNSUBSCRIBED');
 
   const invalid = await request('/api/waitlist/unsubscribe', {

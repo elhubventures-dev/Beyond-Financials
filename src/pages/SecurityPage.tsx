@@ -1,16 +1,16 @@
 /**
- * Beyond Financials - Security, Architecture & Data Protection
- * 
- * Route: /security
- * Purpose: Provide deep, technically honest, and grounded insight into how
- * Beyond Financials safeguards customer funds, personal data, and ledger integrity.
+ * Beyond Financials - Security, Privacy & Governance Page (/security)
+ *
+ * Details real implemented security safeguards (HttpOnly cookies, CSRF origin
+ * validation, WebAuthn passkeys, double-entry ledger, encrypted KYC storage,
+ * RBAC with 5-minute step-up reauthentication, and zero contact scraping)
+ * without claiming unearned certifications or infallibility.
  */
 
 import React, { useState } from 'react';
 import { SEOHead } from '../components/seo/SEOHead';
-import { Badge } from '../components/ui/Badge';
-import { Card } from '../components/ui/Card';
 import { Link } from '../router/Router';
+import { useAuth } from '../providers/AuthProvider';
 import {
   ShieldCheck,
   Lock,
@@ -26,202 +26,216 @@ import {
 } from 'lucide-react';
 
 interface SecurityPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
-export const SecurityPage: React.FC<SecurityPageProps> = ({ onOpenWaitlist }) => {
+export const SecurityPage: React.FC<SecurityPageProps> = () => {
+  const { isAuthenticated } = useAuth();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const securityPillars = [
     {
-      icon: <Lock className="w-6 h-6 text-[#0046AD]" />,
-      title: 'Secure account access',
-      subtitle: 'Sign-in',
+      icon: <Lock className="w-5 h-5 text-[#0046AD] dark:text-blue-400" />,
+      title: 'Session & Sign-In Protection',
+      subtitle: 'Authentication Architecture',
       description:
-        'Your profile is meant to be reachable only by you. Extra checks will be used where they matter, and we will explain them in plain language.',
+        'Customer and staff sessions are stored in HttpOnly cookies with hashed session persistence, strict CSRF origin verification, rate-limited login endpoints, and optional WebAuthn passkeys on supported devices.',
       bullets: [
-        'A password you choose and we never ask you to share',
-        'Session checks so an old sign-in does not stay open forever',
-        'A way to review devices that have used your profile',
+        'HttpOnly, SameSite cookie sessions rather than browser-exposed tokens',
+        'Optional WebAuthn passkeys on supported devices and browsers inside account settings',
+        'Active session inspection and one-click sign-out across devices',
       ],
     },
     {
-      icon: <EyeOff className="w-6 h-6 text-amber-600" />,
-      title: 'Privacy',
-      subtitle: 'Your information',
+      icon: <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+      title: 'Double-Entry Ledger Integrity',
+      subtitle: 'Financial Accounting',
       description:
-        'We ask for what a service needs, and public forms never ask for your BVN, NIN, card PIN, or password.',
+        'Every NGN wallet credit, internal P2P transfer, savings vault movement, utility record, loan repayment, and payout hold posts as a balanced double-entry accounting record.',
       bullets: [
-        'No phone-book harvesting',
-        'No sharing of your details for someone else’s marketing',
-        'A privacy notice published before commercial launch',
+        'Available balance and pending payout holds tracked separately',
+        'Unique verifiable reference IDs and printable receipts per entry',
+        'Server-enforced KYC tier caps on single and daily outgoing transfers',
       ],
     },
     {
-      icon: <FileCheck className="w-6 h-6 text-teal-600" />,
-      title: 'Identity verification',
-      subtitle: 'Knowing who you are',
+      icon: <FileCheck className="w-5 h-5 text-teal-600 dark:text-teal-400" />,
+      title: 'Encrypted KYC & Manual Compliance',
+      subtitle: 'Identity Verification',
       description:
-        'When accounts and loans open, we will confirm your identity before higher-value services are available. The exact checks will be published first.',
+        'KYC verification documents uploaded inside the authenticated customer portal are encrypted at rest and reviewed manually by authorized Compliance staff.',
       bullets: [
-        'Checks explained before they are required',
-        'Higher-value services only after identity is confirmed',
-        'No identity numbers collected on this public website',
+        'Public contact forms never ask for BVN, NIN, passwords, or card PINs',
+        'Tiered KYC verification unlocks higher portal transaction limits',
+        'Document decryption is strictly permission-gated and audit-logged',
       ],
     },
     {
-      icon: <ShieldCheck className="w-6 h-6 text-emerald-600" />,
-      title: 'Transaction protection',
-      subtitle: 'Money movement',
+      icon: <KeyRound className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
+      title: 'Role-Based Staff Governance',
+      subtitle: 'Internal Access Control',
       description:
-        'Transfers and payments are being designed so you can see what happened and raise a question if something looks wrong.',
+        'Internal administrative desks enforce strict role-based access control (RBAC) across Compliance, Finance, Support, Admin, and Super Admin responsibilities.',
       bullets: [
-        'A clear result for each payment, when payments exist',
-        'A record you can look back on',
-        'A contact path if something does not look right',
+        'Least-privilege separation between Compliance, Treasury, and Governance desks',
+        'Five-minute step-up password confirmation required for sensitive staff actions',
+        'Immutable security audit trail capturing sensitive operational events',
       ],
     },
     {
-      icon: <KeyRound className="w-6 h-6 text-indigo-600" />,
-      title: 'Responsible handling',
-      subtitle: 'Inside the company',
+      icon: <EyeOff className="w-5 h-5 text-amber-600 dark:text-amber-400" />,
+      title: 'Privacy & Anti-Harassment',
+      subtitle: 'Customer Data Protection',
       description:
-        'People who work on Beyond Financials should only see the customer information their role requires.',
+        'We design data handling around the Nigeria Data Protection Act (NDPA): collect only what is needed, protect what is stored, and never harvest personal contact lists.',
       bullets: [
-        'Limited access to customer information',
-        'Important actions reviewed, not left to one person',
-        'A record of sensitive staff actions',
+        'Zero phone-book or address-book scraping under any circumstances',
+        'Zero third-party borrower shaming or unauthorized family contact',
+        'No sale of customer contact or financial records to third-party marketers',
       ],
     },
     {
-      icon: <RefreshCw className="w-6 h-6 text-blue-600" />,
-      title: 'Monitoring',
-      subtitle: 'Unusual activity',
+      icon: <RefreshCw className="w-5 h-5 text-blue-600 dark:text-blue-400" />,
+      title: 'Continuous Hardening & Oversight',
+      subtitle: 'Operational Resilience',
       description:
-        'We plan to watch for activity that does not look like you, and to tell you about important events on your account.',
+        'Security is ongoing engineering work. We enforce strict Content Security Policy headers, distributed login rate limiting, and transparent vulnerability reporting.',
       bullets: [
-        'Alerts for important account events',
-        'A way to report a concern',
-        'Security treated as ongoing work, not a slogan',
+        'Origin-validated cross-site request protection on state-changing routes',
+        'Manual Treasury settlement checks on external bank payout requests',
+        'Dedicated vulnerability disclosure inbox at security@beyondfinancials.ng',
       ],
     },
   ];
 
   const securityFaqs = [
     {
-      q: 'Will you store my BVN, NIN, or card PIN on this website?',
-      a: 'This public website does not ask for them. When identity checks are required later, we will explain what is collected and why. We will never ask you to send a password, PIN, or one-time code by email or chat.',
+      q: 'Will Beyond Financials ever ask for my password, OTP, or card PIN?',
+      a: 'Never. Beyond Financials staff, support representatives, and public forms will never ask you to share your account password, card PIN, or one-time verification codes over email, phone, or chat.',
     },
     {
-      q: 'Will Beyond Financials read my phone contacts?',
-      a: 'No. We will not ask for your contact list, and we will not message your friends or family about your finances.',
+      q: 'Does Beyond Financials read my phone contacts for loan underwriting or recovery?',
+      a: 'No. We strictly prohibit contact-list scraping. We will never request address-book access or message your friends, family, or employer regarding your financial standing.',
     },
     {
-      q: 'What if a future payment does not look right?',
-      a: 'Payments are not live yet. When they are, each payment is intended to show a clear result, and you will have a way to contact us if something looks wrong.',
+      q: 'How are KYC verification documents handled once uploaded?',
+      a: 'Identity documents submitted through your authenticated portal profile are encrypted in storage and accessible only to authorized Compliance personnel for manual KYC verification, with access events recorded in our audit trail.',
     },
     {
-      q: 'How do I report a security concern?',
-      a: 'Email security@beyondfinancials.ng and describe what you found. Please give us a reasonable time to look at it before posting it publicly.',
+      q: 'Can I sign in with a passkey or review active login sessions?',
+      a: 'Yes. Inside your authenticated customer portal under Account & Security, you can register optional WebAuthn passkeys on supported devices and browsers, inspect active sessions, and revoke access anytime.',
+    },
+    {
+      q: 'How do I report a security vulnerability or suspicious activity?',
+      a: 'Email security@beyondfinancials.ng with clear steps to reproduce what you observed. We review responsible disclosures promptly and ask for reasonable time to investigate before public disclosure.',
     },
   ];
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white dark:bg-[#060D1B]">
       <SEOHead
-        title="Security & privacy - Beyond Financials"
-        description="How Beyond Financials thinks about secure access, identity checks, privacy, and careful handling of personal information. Pre-launch. No unsupported security claims."
+        title="Security, Privacy & Governance | Beyond Financials"
+        description="Explore the real security controls built into Beyond Financials: HttpOnly cookie sessions, CSRF safeguards, WebAuthn passkeys, double-entry accounting, encrypted KYC review, and zero contact scraping."
         canonicalPath="/security"
       />
 
       {/* Hero Section */}
-      <section className="relative pt-16 pb-20 bg-linear-to-b from-[#001B40] to-[#002866] text-white overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#FBBF24_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
+      <section className="relative pt-14 pb-20 lg:pt-20 lg:pb-24 bg-gradient-to-b from-[#001B40] to-[#042454] text-white border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="max-w-3xl space-y-5">
+            <p className="text-xs sm:text-sm font-semibold text-[#FBBF24]">
+              Security, Privacy &amp; Governance
+            </p>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-8">
-          <div className="max-w-3xl space-y-4">
-            <div className="flex items-center gap-2">
-              <Badge variant="warning" size="md">
-                Security & privacy
-              </Badge>
-              <span className="text-xs font-mono text-blue-200">
-                Continuous Protection
-              </span>
-            </div>
-
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold font-display tracking-tight text-white leading-tight">
-              Security, explained simply.
+            <h1 className="text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold font-display tracking-tight text-white leading-[1.08] text-balance">
+              Engineered Safeguards, Explained Plainly.
             </h1>
 
-            <p className="text-lg sm:text-xl text-slate-300 leading-relaxed max-w-2xl">
-              Your information deserves care. We focus on secure access, identity checks, privacy, and responsible handling of personal details. We do not claim that any system is impossible to compromise.
+            <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-2xl">
+              From HttpOnly cookie sessions and optional WebAuthn passkeys on supported devices to double-entry ledger accounting and manual compliance governance, we build practical defenses — without claiming that any system is infallible or displaying unearned certifications.
             </p>
           </div>
 
-          {/* Key Standards Badges */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-white/15">
+          {/* Grounded Safeguard Summary */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 border-t border-white/15">
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Privacy</div>
-              <div className="text-lg font-bold text-white mt-1">Only what is needed</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Sessions
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                HttpOnly + CSRF
+              </div>
             </div>
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Access</div>
-              <div className="text-lg font-bold text-white mt-1">Protected sign-in</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Sign-In
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                Optional Passkeys
+              </div>
             </div>
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Identity</div>
-              <div className="text-lg font-bold text-white mt-1">Checked before use</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Compliance
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                Encrypted KYC Review
+              </div>
             </div>
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Contacts</div>
-              <div className="text-lg font-bold text-white mt-1">Never harvested</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Contacts
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                Never Harvested
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Deep Architecture Grid */}
-      <section className="py-20 bg-[#F8FAFC]">
+      {/* Core Safeguards Grid */}
+      <section className="py-20 bg-[#F8FAFC] dark:bg-[#060D1B]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="max-w-3xl space-y-4">
-            <Badge variant="blue" size="md">
-              Core Safeguards
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] tracking-tight">
-              How we think about protection
+          <div className="max-w-3xl space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
+              Implemented Controls
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight">
+              How Beyond Financials Protects Accounts and Records
             </h2>
-            <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
-              These are principles for a service that is still preparing to launch. They are not a certification, and they are not a promise that risk can be removed entirely.
+            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+              Every safeguard below reflects real engineering and operational controls built into the platform today. These statements describe our practices and do not constitute third-party certification claims.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
             {securityPillars.map((pillar, idx) => (
               <div
                 key={idx}
-                className="p-8 rounded-2xl bg-white border border-gray-200/90 shadow-2xs space-y-5 hover:border-[#0046AD]/40 transition-all flex flex-col justify-between"
+                className="p-7 rounded-2xl bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800 space-y-5 hover:border-[#0046AD]/40 transition-colors flex flex-col justify-between"
               >
                 <div className="space-y-4">
-                  <div className="p-3.5 bg-[#F8FAFC] rounded-xl border border-gray-200 w-fit">
+                  <div className="p-2.5 bg-[#F8FAFC] dark:bg-[#060D1B] rounded-xl border border-slate-200 dark:border-slate-800 w-fit">
                     {pillar.icon}
                   </div>
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-[#0046AD]">
+                    <p className="text-[11px] font-bold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
                       {pillar.subtitle}
-                    </span>
-                    <h3 className="text-xl font-bold font-display text-[#001B40] mt-1">
+                    </p>
+                    <h3 className="text-xl font-bold font-display text-[#001B40] dark:text-white mt-1">
                       {pillar.title}
                     </h3>
                   </div>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {pillar.description}
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-gray-100 space-y-2">
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
                   {pillar.bullets.map((bullet, bIdx) => (
-                    <div key={bIdx} className="flex items-start gap-2 text-xs text-slate-700">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <div key={bIdx} className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                       <span>{bullet}</span>
                     </div>
                   ))}
@@ -233,49 +247,49 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({ onOpenWaitlist }) =>
       </section>
 
       {/* Privacy & Anti-Harassment Commitment */}
-      <section className="py-20 bg-white border-t border-gray-200">
+      <section className="py-20 bg-white dark:bg-[#0C172B] border-t border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="p-8 sm:p-12 rounded-3xl bg-[#001B40] text-white space-y-8">
-            <div className="max-w-3xl space-y-4">
-              <Badge variant="warning" size="md">
-                Our commitment
-              </Badge>
+          <div className="p-8 sm:p-12 rounded-3xl bg-[#001B40] text-white space-y-8 border border-white/10">
+            <div className="max-w-3xl space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#FBBF24]">
+                Non-Negotiable Borrower &amp; Privacy Standard
+              </p>
               <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-white">
-                Zero Contact List Scraping. Zero Defamation.
+                Zero Contact List Scraping. Zero Third-Party Harassment.
               </h2>
               <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
-                Many unregulated digital lenders in Nigeria engage in aggressive contact scraping to intimidate borrowers during debt recovery. Beyond Financials completely rejects this abusive model.
+                Unethical lending apps harvest device contacts to intimidate borrowers and their families. Beyond Financials permanently rejects that practice across both our web portal and upcoming mobile apps.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
               <div className="p-6 rounded-2xl bg-white/5 border border-white/10 space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-                  1
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center font-bold text-sm">
+                  01
                 </div>
-                <h3 className="text-base font-bold text-white">No Phonebook Permission</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Our application will never request access to your device contact lists or address book. Your personal social circle is private.
+                <h3 className="text-base font-bold text-white">No Phonebook Access</h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Neither our web portal nor our upcoming iOS and Android applications will ever request access to your device contact lists for credit underwriting or collections.
                 </p>
               </div>
 
               <div className="p-6 rounded-2xl bg-white/5 border border-white/10 space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">
-                  2
+                <div className="w-9 h-9 rounded-lg bg-blue-500/20 text-blue-300 flex items-center justify-center font-bold text-sm">
+                  02
                 </div>
-                <h3 className="text-base font-bold text-white">No Third-Party Harassment</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  We will never call, message, or broadcast notices to your family, employers, or friends under any circumstances.
+                <h3 className="text-base font-bold text-white">Zero Third-Party Shaming</h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  We never call, message, or broadcast account notifications to your family, friends, colleagues, or employers regarding private repayment matters.
                 </p>
               </div>
 
               <div className="p-6 rounded-2xl bg-white/5 border border-white/10 space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
-                  3
+                <div className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center font-bold text-sm">
+                  03
                 </div>
-                <h3 className="text-base font-bold text-white">Transparent Recovery</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Credit management is conducted respectfully with flexible restructuring plans and clear notices directly with the borrower.
+                <h3 className="text-base font-bold text-white">60% DTI Affordability Guardrail</h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Responsible manual underwriting caps credit commitments against verified income so financing remains sustainable and transparent from day one.
                 </p>
               </div>
             </div>
@@ -284,41 +298,43 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({ onOpenWaitlist }) =>
       </section>
 
       {/* Security FAQs */}
-      <section className="py-20 bg-[#F8FAFC]">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="text-center space-y-4">
-            <Badge variant="blue" size="md">
+      <section className="py-20 bg-[#F8FAFC] dark:bg-[#060D1B]">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="text-center space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
               Security FAQ
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40]">
-              Frequently Asked Security Questions
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white">
+              Common Security &amp; Privacy Questions
             </h2>
-            <p className="text-slate-600 text-base max-w-2xl mx-auto">
-              Straightforward answers about how we manage data protection and account safety.
+            <p className="text-slate-600 dark:text-slate-300 text-base max-w-2xl mx-auto">
+              Clear answers about sessions, passkeys, KYC document handling, and privacy.
             </p>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-3">
             {securityFaqs.map((faq, idx) => {
               const isOpen = openFaq === idx;
               return (
                 <div
                   key={idx}
-                  className="bg-white border border-gray-200/90 rounded-2xl overflow-hidden shadow-2xs transition-all"
+                  className="bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden transition-colors"
                 >
                   <button
+                    type="button"
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full px-6 py-5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 transition-colors"
+                    aria-expanded={isOpen}
+                    className="w-full px-6 py-5 flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                   >
-                    <h3 className="text-base sm:text-lg font-bold text-[#001B40] pr-4">
+                    <h3 className="text-base sm:text-lg font-bold font-display text-[#001B40] dark:text-white pr-4">
                       {faq.q}
                     </h3>
-                    <div className="p-1.5 rounded-full bg-blue-50 text-[#0046AD] shrink-0">
-                      {isOpen ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                    <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-[#0046AD] dark:text-blue-400 shrink-0">
+                      {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                     </div>
                   </button>
                   {isOpen && (
-                    <div className="px-6 pb-6 pt-2 text-sm text-slate-600 leading-relaxed border-t border-gray-100 bg-[#F8FAFC]/50">
+                    <div className="px-6 pb-6 pt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-slate-800/80">
                       {faq.a}
                     </div>
                   )}
@@ -330,24 +346,30 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({ onOpenWaitlist }) =>
       </section>
 
       {/* Responsible Disclosure & Security Contact */}
-      <section className="py-16 bg-white border-t border-gray-200">
+      <section className="py-16 bg-white dark:bg-[#0C172B] border-t border-slate-200 dark:border-slate-800">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="p-8 rounded-2xl bg-blue-50/60 border border-blue-200/80 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="p-8 rounded-2xl bg-[#F8FAFC] dark:bg-[#060D1B] border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <Mail className="w-5 h-5 text-[#0046AD]" />
-                <h3 className="text-lg font-bold text-[#001B40]">
+                <Mail className="w-5 h-5 text-[#0046AD] dark:text-blue-400" />
+                <h3 className="text-lg font-bold font-display text-[#001B40] dark:text-white">
                   Responsible Vulnerability Disclosure
                 </h3>
               </div>
-              <p className="text-sm text-slate-600 max-w-xl">
-                We take all security reports seriously. If you have identified a vulnerability or security issue, please contact our security team at{' '}
-                <span className="font-mono font-semibold text-[#0046AD]">security@beyondfinancials.ng</span>.
+              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
+                If you discover a potential security issue or vulnerability, please notify our engineering team directly at{' '}
+                <a
+                  href="mailto:security@beyondfinancials.ng"
+                  className="font-mono font-semibold text-[#0046AD] dark:text-blue-400 underline"
+                >
+                  security@beyondfinancials.ng
+                </a>
+                .
               </p>
             </div>
             <Link
               to="/contact"
-              className="px-6 py-3 rounded-full bg-[#0046AD] text-white font-bold text-sm hover:bg-blue-800 transition-colors shrink-0 flex items-center gap-2"
+              className="px-6 py-3 rounded-xl bg-[#0046AD] text-white font-bold text-sm hover:bg-blue-700 transition-colors shrink-0 inline-flex items-center gap-2 whitespace-nowrap"
             >
               <span>Contact Security Team</span>
               <ArrowRight className="w-4 h-4" />
@@ -356,34 +378,34 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({ onOpenWaitlist }) =>
         </div>
       </section>
 
-      {/* Waitlist CTA Banner */}
-      <section className="py-20 bg-[#001B40] text-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-8">
+      {/* Portal CTA Banner */}
+      <section className="py-20 bg-[#001B40] text-white border-t border-white/10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7">
           <div className="space-y-3">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#FBBF24]">
-              Priority Early Access
-            </span>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display">
-              Join a Platform Built on Real Security
+            <p className="text-xs font-semibold tracking-wide text-[#FBBF24]">
+              Account Protection Built In
+            </p>
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display text-balance">
+              Manage Your Finances on a Security-First Portal
             </h2>
             <p className="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Join the waitlist for a financial service that takes privacy seriously. Accounts and payments are not open yet.
+              Create your Beyond Financials account, enable optional WebAuthn passkeys on supported devices, and manage your digital wallet and savings vaults inside the responsive web portal.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <button
-              onClick={() => onOpenWaitlist()}
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-[#FBBF24] text-[#001B40] font-bold text-base hover:bg-yellow-400 active:bg-yellow-500 transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2"
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
+            <Link
+              to={isAuthenticated ? '/app/security' : '/register'}
+              className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#FBBF24] text-[#001B40] font-bold text-sm sm:text-base hover:bg-amber-300 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <span>Join the Waitlist</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
+              <span>{isAuthenticated ? 'Manage Account Security' : 'Create Free Account'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
             <Link
               to="/about"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-white/10 hover:bg-white/15 text-white font-bold text-base transition-colors border border-white/20 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm sm:text-base transition-colors border border-white/20 inline-flex items-center justify-center whitespace-nowrap"
             >
-              <span>Learn About Our Vision</span>
+              Learn About Beyond Financials
             </Link>
           </div>
         </div>

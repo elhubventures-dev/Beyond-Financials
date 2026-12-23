@@ -164,8 +164,12 @@ test('production email links require public HTTPS and local links stay in develo
   const previousMode = process.env.EMAIL_DELIVERY_MODE;
   const previousKey = process.env.RESEND_API_KEY;
   const previousFrom = process.env.EMAIL_FROM;
+  const previousKycKey = process.env.KYC_ENCRYPTION_KEY;
+  const previousIpSalt = process.env.IP_HASH_SALT;
   try {
     process.env.NODE_ENV = 'production';
+    process.env.KYC_ENCRYPTION_KEY = '0123456789abcdef1032547698badcfe0f1e2d3c4b5a69788796a5b4c3d2e1f0';
+    process.env.IP_HASH_SALT = 'f0e1d2c3b4a5968778695a4b3c2d1e0ffedcba9876543210fedcba9876543210';
     process.env.APP_BASE_URL = 'http://127.0.0.1:3000';
     assert.equal(safeAppUrl('/verify-email?token=abc'), null);
     assert.throws(() => assertProcessMode(), /public HTTPS/);
@@ -233,5 +237,9 @@ test('production email links require public HTTPS and local links stay in develo
     else process.env.RESEND_API_KEY = previousKey;
     if (previousFrom === undefined) delete process.env.EMAIL_FROM;
     else process.env.EMAIL_FROM = previousFrom;
+    if (previousKycKey === undefined) delete process.env.KYC_ENCRYPTION_KEY;
+    else process.env.KYC_ENCRYPTION_KEY = previousKycKey;
+    if (previousIpSalt === undefined) delete process.env.IP_HASH_SALT;
+    else process.env.IP_HASH_SALT = previousIpSalt;
   }
 });

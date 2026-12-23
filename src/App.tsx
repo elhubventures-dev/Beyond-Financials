@@ -1,19 +1,17 @@
 /**
  * Beyond Financials - Primary Application Shell & Dynamic Router Switch
  * Domain: beyondfinancials.ng
- * 
- * Milestone: SERVICES HUB + PRODUCT INFORMATION PAGES
- * Provides client-side SPA routing across Home, Services Hub, and 6 Product Pages.
+ *
+ * Provides client-side SPA routing across the public product website,
+ * customer authentication & web portal (/app/*), and staff administration desks (/admin/*).
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useRouter } from './router/Router';
 import { Header } from './components/layout/Header';
 import { Footer } from './components/layout/Footer';
-import { SystemStatusBanner } from './components/landing/SystemStatusBanner';
-import { WaitlistModal } from './components/landing/WaitlistModal';
 
-// Pages
+// Public Pages
 import { HomePage } from './pages/HomePage';
 import { ServicesHubPage } from './pages/ServicesHubPage';
 import { BankingPage } from './pages/BankingPage';
@@ -29,7 +27,14 @@ import { ContactPage } from './pages/ContactPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { TermsOfServicePage } from './pages/TermsOfServicePage';
 import { NotFoundPage } from './pages/NotFoundPage';
+
+// Admin Pages
+import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminLeadsPage } from './pages/admin/AdminLeadsPage';
+import { AdminKycPage } from './pages/admin/AdminKycPage';
+import { AdminLedgerPage } from './pages/admin/AdminLedgerPage';
+import { AdminLoansPage } from './pages/admin/AdminLoansPage';
+import { AdminStaffPage } from './pages/admin/AdminStaffPage';
 
 // Auth Pages
 import { LoginPage } from './pages/auth/LoginPage';
@@ -37,51 +42,93 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
+import { AdminSetupPage } from './pages/auth/AdminSetupPage';
+import { StaffInviteAcceptPage } from './pages/auth/StaffInviteAcceptPage';
 import { UnsubscribePage } from './pages/UnsubscribePage';
 
 // Authenticated Customer App Pages
 import { AppDashboardPage } from './pages/app/AppDashboardPage';
 import { ProfilePage } from './pages/app/ProfilePage';
 import { SecurityPage as AppSecurityPage } from './pages/app/SecurityPage';
+import { KycOnboardingPage } from './pages/app/KycOnboardingPage';
+import { WalletPage } from './pages/app/WalletPage';
+import { SavingsVaultsPage } from './pages/app/SavingsVaultsPage';
+import { PayoutsPage } from './pages/app/PayoutsPage';
+import { LoansPortalPage } from './pages/app/LoansPortalPage';
+import { UtilityBillsPage } from './pages/app/UtilityBillsPage';
+import { InvestmentsPortalPage } from './pages/app/InvestmentsPortalPage';
+import { WealthFoundationPage } from './pages/app/WealthFoundationPage';
+import { StatementsPage } from './pages/app/StatementsPage';
 
 export default function App() {
   const { pathname } = useRouter();
-  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false);
-  const [selectedInterest, setSelectedInterest] = useState<string | undefined>();
-  const [prefilledEmail, setPrefilledEmail] = useState<string | undefined>();
-
-  const handleOpenWaitlist = (param?: string) => {
-    // Check if param looks like an email or an interest string
-    if (param && param.includes('@')) {
-      setPrefilledEmail(param);
-      setSelectedInterest(undefined);
-    } else {
-      setSelectedInterest(param);
-      setPrefilledEmail(undefined);
-    }
-    setIsWaitlistOpen(true);
-  };
-
-  const handleCloseWaitlist = () => {
-    setIsWaitlistOpen(false);
-    setSelectedInterest(undefined);
-    setPrefilledEmail(undefined);
-  };
 
   const cleanPath = pathname === '/' ? '/' : pathname.replace(/\/$/, '');
-  const isAdminRoute = cleanPath === '/admin' || cleanPath === '/admin/leads';
+  const isAdminRoute =
+    cleanPath === '/admin' ||
+    cleanPath === '/admin/setup' ||
+    cleanPath === '/admin/leads' ||
+    cleanPath === '/admin/kyc' ||
+    cleanPath === '/admin/wealth' ||
+    cleanPath === '/admin/ledger' ||
+    cleanPath === '/admin/loans' ||
+    cleanPath === '/admin/staff';
   const isAppRoute = cleanPath.startsWith('/app');
 
-  // If on admin route, render admin view without public landing header/footer
-  if (isAdminRoute) {
-    return <AdminLeadsPage />;
+  if (cleanPath === '/staff-invite') {
+    return <StaffInviteAcceptPage />;
   }
 
-  // If on authenticated app route, render AppShell view without public landing header/footer
+  // If on admin route, render admin view without public header/footer
+  if (isAdminRoute) {
+    if (cleanPath === '/admin/setup') {
+      return <AdminSetupPage />;
+    }
+    if (cleanPath === '/admin/kyc') {
+      return <AdminKycPage />;
+    }
+    if (cleanPath === '/admin/wealth') {
+      return <AdminKycPage initialTab="wealth" />;
+    }
+    if (cleanPath === '/admin/ledger') {
+      return <AdminLedgerPage />;
+    }
+    if (cleanPath === '/admin/loans') {
+      return <AdminLoansPage />;
+    }
+    if (cleanPath === '/admin/leads') {
+      return <AdminLeadsPage />;
+    }
+    if (cleanPath === '/admin/staff') {
+      return <AdminStaffPage />;
+    }
+    return <AdminOverviewPage />;
+  }
+
+  // If on authenticated app route, render AppShell view without public header/footer
   if (isAppRoute) {
     switch (cleanPath) {
       case '/app':
         return <AppDashboardPage />;
+      case '/app/wallet':
+        return <WalletPage />;
+      case '/app/savings':
+        return <SavingsVaultsPage />;
+      case '/app/loans':
+        return <LoansPortalPage />;
+      case '/app/bills':
+        return <UtilityBillsPage />;
+      case '/app/capital-markets':
+      case '/app/investments':
+        return <InvestmentsPortalPage />;
+      case '/app/wealth':
+        return <WealthFoundationPage />;
+      case '/app/payouts':
+        return <PayoutsPage />;
+      case '/app/statements':
+        return <StatementsPage />;
+      case '/app/kyc':
+        return <KycOnboardingPage />;
       case '/app/profile':
         return <ProfilePage />;
       case '/app/security':
@@ -96,7 +143,7 @@ export default function App() {
     switch (cleanPath) {
       case '/':
       case '/home':
-        return <HomePage onOpenWaitlist={handleOpenWaitlist} />;
+        return <HomePage />;
 
       case '/login':
         return <LoginPage />;
@@ -117,44 +164,44 @@ export default function App() {
         return <UnsubscribePage />;
 
       case '/about':
-        return <AboutPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <AboutPage />;
 
       case '/security':
-        return <SecurityPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <SecurityPage />;
 
       case '/faq':
-        return <FAQPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <FAQPage />;
 
       case '/contact':
-        return <ContactPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <ContactPage />;
 
       case '/privacy':
-        return <PrivacyPolicyPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <PrivacyPolicyPage />;
 
       case '/terms':
-        return <TermsOfServicePage onOpenWaitlist={handleOpenWaitlist} />;
+        return <TermsOfServicePage />;
 
       case '/services':
-        return <ServicesHubPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <ServicesHubPage />;
 
       case '/services/banking':
-        return <BankingPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <BankingPage />;
 
       case '/services/savings':
-        return <SavingsPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <SavingsPage />;
 
       case '/services/loans':
-        return <LoansPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <LoansPage />;
 
       case '/services/payments':
       case '/services/bills':
-        return <PaymentsPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <PaymentsPage />;
 
       case '/services/investments':
-        return <InvestmentsPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <InvestmentsPage />;
 
       case '/services/crypto':
-        return <CryptoPage onOpenWaitlist={handleOpenWaitlist} />;
+        return <CryptoPage />;
 
       default:
         return <NotFoundPage />;
@@ -162,13 +209,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 font-sans selection:bg-[#FBBF24] selection:text-[#001B40]">
-      <SystemStatusBanner />
-
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#060D1B] text-slate-900 dark:text-slate-100 font-sans selection:bg-[#FBBF24] selection:text-[#001B40] transition-colors duration-200">
       {/* Main Brand Navigation */}
-      <Header
-        onOpenWaitlist={() => handleOpenWaitlist()}
-      />
+      <Header />
 
       {/* Dynamic Viewport Content */}
       <main className="flex-1">
@@ -177,14 +220,6 @@ export default function App() {
 
       {/* Brand Footer & Disclaimers */}
       <Footer />
-
-      {/* Early Access Waitlist Modal */}
-      <WaitlistModal
-        isOpen={isWaitlistOpen}
-        onClose={handleCloseWaitlist}
-        defaultInterest={selectedInterest}
-        defaultEmail={prefilledEmail}
-      />
     </div>
   );
 }

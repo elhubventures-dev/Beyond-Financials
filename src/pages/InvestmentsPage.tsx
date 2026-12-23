@@ -1,8 +1,9 @@
 /**
- * Beyond Financials - Curated Investments & Wealth Page (/services/investments)
- * 
- * Strategic roadmap product page introducing the investment marketplace, portfolio tracking,
- * and wealth creation vision without fabricating fake listings or promising profit.
+ * Beyond Financials - Investments & Capital Markets Page (/services/investments)
+ *
+ * Product page detailing the internal fixed-income ledger tracking & suitability
+ * workspace inside the web portal while transparently disclosing that live
+ * regulated brokerage, exchange, SEC, and CSCS execution is upcoming.
  */
 
 import React from 'react';
@@ -16,19 +17,17 @@ import { ServiceHowItWorks } from '../components/services/ServiceHowItWorks';
 import { ServiceFAQ } from '../components/services/ServiceFAQ';
 import { RelatedServices } from '../components/services/RelatedServices';
 import { ServiceWaitlistCTA } from '../components/services/ServiceWaitlistCTA';
-import { Card } from '../components/ui/Card';
-import { Badge } from '../components/ui/Badge';
-import { TrendingUp, ShieldAlert, Sparkles, PieChart, Landmark, Scale } from 'lucide-react';
+import { Scale } from 'lucide-react';
 
 interface InvestmentsPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
 export const InvestmentsPage: React.FC<InvestmentsPageProps> = ({ onOpenWaitlist }) => {
   const service = getServiceBySlug('investments')!;
 
   return (
-    <div className="bg-[#F8FAFC]">
+    <div className="bg-[#F8FAFC] dark:bg-[#060D1B]">
       <SEOHead
         title={service.metaTitle}
         description={service.metaDescription}
@@ -39,77 +38,77 @@ export const InvestmentsPage: React.FC<InvestmentsPageProps> = ({ onOpenWaitlist
       <ServiceHero
         service={service}
         onOpenWaitlist={onOpenWaitlist}
-        badgeLabel="Planned"
+        badgeLabel="Investments & Capital Markets"
       />
 
-      {/* Concept Architecture Overview */}
+      {/* Narrative Overview */}
       <ServiceOverview
-        title="A future place to grow wealth"
-        subtitle="Investment services are planned. There are no products, prices, or returns on this page."
+        title="Suitability-First Capital Markets Tracking — Without Exaggerated Yield Claims"
+        subtitle="Complete your investor risk profile and organize internal fixed-income ledger tracking inside the web portal, while regulated external brokerage execution remains unavailable."
         category={service.category}
         narrativeParagraphs={[
-          'Investments are a later part of Beyond Financials. The aim is a clear place to explore options and see what you hold, when that service exists.',
-          'Nothing here is for sale. We do not show performance, and we do not promise returns. Any future product will explain its risks before you can invest.',
+          'Beyond Financials provides a Capital Markets workspace inside the customer web portal for completing risk-suitability assessments and reviewing internal fixed-income ledger records on a reconciled ledger.',
+          'Transparency comes first: Beyond Financials does not execute live trades on regulated stock exchanges, does not hold SEC or CSCS brokerage execution permissions today, and never promises or guarantees investment returns. Any future regulated market access will only launch through properly licensed partners with full risk disclosures.',
         ]}
         keyHighlights={[
-          'A place to explore investment options, when they exist',
-          'A clear view of what you hold',
-          'Risks explained before you invest',
-          'No fabricated performance on this website',
-          'Not available today',
+          'Guided investor suitability and risk-tolerance profiling inside the web portal',
+          'Internal fixed-income ledger position tracking linked to your NGN wallet ledger',
+          'Zero guaranteed returns, zero fabricated historical yield tables, and zero live market promises',
+          'Live regulated brokerage, exchange, SEC, and CSCS execution is NOT operational today',
+          'Clear regulatory boundaries displayed across every capital-markets screen',
         ]}
-        ecosystemConnectionText="If investments open later, money from them is intended to return to your Beyond Financials account. That service does not exist yet."
+        ecosystemConnectionText="Your Capital Markets workspace sits alongside your NGN wallet and Wealth overview so suitability preferences and internal holdings stay organized in one portal."
       />
 
-      {/* Strict Regulatory & Risk Commitment Banner */}
-      <section className="py-12 bg-slate-100 border-b border-gray-200">
+      {/* Regulatory & Risk Disclosure Section */}
+      <section className="py-12 bg-slate-100 dark:bg-[#0C172B] border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="p-6 sm:p-8 rounded-2xl bg-white border border-gray-200 shadow-2xs space-y-4">
+          <div className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#060D1B] border border-slate-200 dark:border-slate-800 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-amber-100 text-amber-800">
-                <Scale className="w-6 h-6" />
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-900/50">
+                <Scale className="w-5 h-5" />
               </div>
-              <h3 className="text-lg sm:text-xl font-bold font-display text-[#001B40]">
-                Our Commitment to Capital Market Transparency
+              <h3 className="text-lg sm:text-xl font-bold font-display text-[#001B40] dark:text-white">
+                Capital Markets Regulatory &amp; Risk Disclosure
               </h3>
             </div>
-              <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                Investments are planned and are not available. They can lose money. Beyond Financials does not promise returns, and this page does not show products or performance. We will not offer investments until the permissions those services require are in place.
-              </p>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              The Capital Markets workspace currently supports investor suitability profiling and internal ledger tracking only. Beyond Financials does not provide live regulated brokerage execution, exchange trading, SEC-licensed asset management, or CSCS depository settlement. Investments carry risk of principal loss and returns are never guaranteed. External regulated investment offerings will only be introduced once required regulatory approvals and licensed partnerships are formally established.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Planned Feature Capabilities Grid */}
+      {/* Feature Capabilities Grid */}
       <FeatureGrid
         id="features"
-        badge="Future Capabilities"
-        title="Vision for Wealth Management"
-        subtitle="Explore our planned portfolio management and asset allocation tools."
+        badge="Current & Expanding Scope"
+        title="Structured Capital Markets Architecture"
+        subtitle="Distinguishing what you can configure inside the web portal today from regulated partner integrations planned ahead."
         features={service.features}
       />
 
       {/* Audience Segment Benefits */}
       <ServiceBenefits
-        badge="Wealth Perspectives"
-        title="Designed for Every Stage of Capital"
-        subtitle="How our planned investment tools will support beginners, experienced savers, and corporate treasuries."
+        badge="Wealth Discipline"
+        title="Designed Around Investor Suitability"
+        subtitle="Helping individual savers and treasury planners prepare responsibly before allocating capital."
         benefits={service.benefits}
       />
 
       {/* How It Operates */}
       <ServiceHowItWorks
-        badge="Future Workflow"
-        title="How Investing is Envisioned"
-        subtitle="A risk-profiled, transparent process to explore and allocate capital."
+        badge="Portal Journey"
+        title="How the Capital Markets Workspace Works"
+        subtitle="Start with verified KYC and risk profiling, then review internal ledger tracking with transparent disclosures."
         steps={service.workflow}
       />
 
       {/* Service FAQs */}
       <ServiceFAQ
-        badge="Market Governance"
-        title="Investments Frequently Asked Questions"
-        subtitle="Clear answers about licensing, risk management, and launch roadmaps."
+        badge="Governance & Risk"
+        title="Investments & Capital Markets Questions"
+        subtitle="Direct answers on internal ledger tracking, suitability checks, and why returns are never guaranteed."
         faqs={service.faqs}
       />
 
@@ -117,17 +116,17 @@ export const InvestmentsPage: React.FC<InvestmentsPageProps> = ({ onOpenWaitlist
       <RelatedServices
         currentSlug="investments"
         relatedSlugs={service.relatedServiceSlugs}
-        title="Explore Connected Financial Services"
-        subtitle="See how investment portfolios will connect with savings vaults and digital assets."
+        title="Explore Connected Financial Workspaces"
+        subtitle="Pair your Capital Markets workspace with internal ledger Savings Vaults and the Wealth overview."
       />
 
-      {/* High-Impact Waitlist CTA */}
+      {/* Portal CTA */}
       <ServiceWaitlistCTA
-        serviceTitle="Beyond Financials Investments"
+        serviceTitle="Beyond Financials Capital Markets"
         interestCategory={service.waitlistInterest}
-        buttonText={service.waitlistButtonText}
-        headline="Join the Investment Interest List"
-        subheadline="Register your interest to receive exclusive research updates and priority invitations as regulated investment products approach launch."
+        buttonText="Open Portal Account"
+        headline="Complete Your Investor Profile in the Web Portal"
+        subheadline="Create a Beyond Financials account to complete suitability profiling and explore the Capital Markets workspace. Regulated external brokerage execution and native mobile apps are coming soon."
         onOpenWaitlist={onOpenWaitlist}
       />
     </div>

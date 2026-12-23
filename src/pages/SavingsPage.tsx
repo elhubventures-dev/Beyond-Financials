@@ -1,8 +1,8 @@
 /**
- * Beyond Financials - Disciplined & Goal Savings Page (/services/savings)
- * 
- * Educational product page detailing Flexible Savings, Goal Vaults,
- * Locked Fixed Deposits, and Scheduled Auto-Save.
+ * Beyond Financials - Savings Vaults Page (/services/savings)
+ *
+ * Product page detailing Flexible Savings Vaults and Time-Locked Goal Vaults
+ * tracked on the internal double-entry ledger (0% advertised interest — no guaranteed returns).
  */
 
 import React from 'react';
@@ -18,14 +18,14 @@ import { RelatedServices } from '../components/services/RelatedServices';
 import { ServiceWaitlistCTA } from '../components/services/ServiceWaitlistCTA';
 
 interface SavingsPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
 export const SavingsPage: React.FC<SavingsPageProps> = ({ onOpenWaitlist }) => {
   const service = getServiceBySlug('savings')!;
 
   return (
-    <div className="bg-[#F8FAFC]">
+    <div className="bg-[#F8FAFC] dark:bg-[#060D1B]">
       <SEOHead
         title={service.metaTitle}
         description={service.metaDescription}
@@ -36,58 +36,58 @@ export const SavingsPage: React.FC<SavingsPageProps> = ({ onOpenWaitlist }) => {
       <ServiceHero
         service={service}
         onOpenWaitlist={onOpenWaitlist}
-        badgeLabel="Savings"
+        badgeLabel="Savings Vaults"
       />
 
       {/* Narrative Overview */}
       <ServiceOverview
-        title="Save toward the things that matter"
-        subtitle="Goal savings, flexible savings, and planned set-asides. Coming soon. No rates are published."
+        title="Dedicated Internal Ledger Vaults That Keep Goal Funds Separate"
+        subtitle="Organize emergency buffers, rent reserves, and tuition targets inside Flexible and Time-Locked vaults — tracked on the internal ledger with 0% advertised interest and zero misleading yield promises."
         category={service.category}
         narrativeParagraphs={[
-          'Saving is easier when the money you want to keep is separate from the money you spend. Beyond Financials is preparing simple tools for that.',
-          'You might set money aside for rent, school fees, or an emergency. Rates, minimums, and withdrawal rules are not invented here — they will be published only when they are real.',
+          'Building financial discipline is much easier when money set aside for rent, school fees, or emergencies sits cleanly apart from your spending wallet. Beyond Financials Savings Vaults let you create named Flexible and Time-Locked reserves directly inside the customer web portal.',
+          'All savings vaults operate as non-interest-bearing internal double-entry ledger goal vaults (0% advertised interest). They are not an investment product, do not represent independently safeguarded bank deposits or NDIC-insured accounts, and Beyond Financials does not advertise speculative interest percentages or guarantee returns.',
         ]}
         keyHighlights={[
-          'Flexible savings you can plan to use when life happens',
-          'Goal savings with a target you can see',
-          'An option to set money aside for a chosen period',
-          'Scheduled saving, daily, weekly, or monthly',
-          'A clear view of what you have set aside',
+          'Flexible Savings Vaults for emergency funds you can withdraw back to your wallet when needed',
+          'Time-Locked Goal Vaults with chosen maturity dates to protect long-term targets',
+          'Non-interest-bearing internal double-entry ledger tracking (0% advertised interest) — zero fabricated or guaranteed returns',
+          '₦0.00 internal ledger movement between your primary NGN wallet and vaults',
+          'Clear goal progress tracking for rent, school fees, travel, and business inventory reserves',
         ]}
-        ecosystemConnectionText="Savings are meant to sit next to your account, so money you set aside stays organised. Both services are still coming soon."
+        ecosystemConnectionText="Fund any Flexible or Time-Locked vault straight from your primary NGN wallet and monitor combined liquidity from your customer dashboard."
       />
 
       {/* Feature Capabilities Grid */}
       <FeatureGrid
         id="features"
-        badge="Savings Modalities"
-        title="Engineered for Every Savings Horizon"
-        subtitle="Ways to save that we are preparing. None of them are open, and no interest rate is shown."
+        badge="Vault Structure"
+        title="Purpose-Built Reserve Controls"
+        subtitle="Simple, honest tools for separating daily spending from dedicated financial goals."
         features={service.features}
       />
 
       {/* Target Audience Benefits */}
       <ServiceBenefits
-        badge="Tailored Value"
-        title="Smart Habits for Every Lifestyle"
-        subtitle="Discover how structured savings helps families, salaried professionals, and entrepreneurs stay ahead."
+        badge="Built for Consistency"
+        title="Disciplined Reserves for Every Household & Business"
+        subtitle="How Flexible and Time-Locked goal vaults support salaried earners, families, and entrepreneurs."
         benefits={service.benefits}
       />
 
       {/* How Savings Works */}
       <ServiceHowItWorks
         badge="Step-by-Step"
-        title="How Saving Works on Beyond Financials"
-        subtitle="A straightforward, automated approach to hitting your savings targets consistently."
+        title="How Savings Vaults Work in the Portal"
+        subtitle="Create a named vault, choose Flexible or Time-Locked rules, and track every naira set aside."
         steps={service.workflow}
       />
 
       {/* Service FAQs */}
       <ServiceFAQ
-        badge="Clarity & Security"
-        title="Savings Frequently Asked Questions"
-        subtitle="Transparent answers regarding vault types, lock terms, and automated scheduling."
+        badge="Transparency & Clarity"
+        title="Savings Vaults Frequently Asked Questions"
+        subtitle="Honest answers regarding Flexible vs. Time-Locked vaults, 0% advertised interest, and withdrawals."
         faqs={service.faqs}
       />
 
@@ -95,17 +95,17 @@ export const SavingsPage: React.FC<SavingsPageProps> = ({ onOpenWaitlist }) => {
       <RelatedServices
         currentSlug="savings"
         relatedSlugs={service.relatedServiceSlugs}
-        title="Connect Savings with Other Services"
-        subtitle="See how disciplined savings integrates with your digital wallet and future wealth management."
+        title="Connect Savings With Other Platform Workspaces"
+        subtitle="Pair your savings vaults with your NGN digital wallet, utility payments, and wealth planning."
       />
 
-      {/* Waitlist CTA */}
+      {/* Portal CTA */}
       <ServiceWaitlistCTA
-        serviceTitle="Beyond Financials Savings"
+        serviceTitle="Beyond Financials Savings Vaults"
         interestCategory={service.waitlistInterest}
-        buttonText={service.waitlistButtonText}
-        headline="Start Building Your Goal Vaults"
-        subheadline="Join the savings waitlist today to receive early access to flexible, locked, and automated goal vaults."
+        buttonText="Open Savings Account"
+        headline="Organize Your Goal Vaults Today"
+        subheadline="Create a Beyond Financials account to set up Flexible and Time-Locked internal ledger goal vaults inside the web portal — with iOS and Android apps coming soon."
         onOpenWaitlist={onOpenWaitlist}
       />
     </div>

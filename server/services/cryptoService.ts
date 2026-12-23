@@ -204,4 +204,361 @@ export class CryptoService {
     }
     return 'xxx.xxx.xxx.xxx';
   }
+
+  private static readonly AES_256_KEY_BYTES = 32;
+  private static readonly AES_256_GCM_IV_BYTES = 12;
+  private static readonly AES_256_GCM_AUTH_TAG_BYTES = 16;
+  private static readonly MIN_IP_SALT_BYTES = 32;
+  private static readonly MIN_UNIQUE_SECRET_BYTES = 12;
+
+  // Lazily initialized ONLY in explicit local development/test runtimes.
+  // Never allocated or used in production or unspecified environments.
+  private static devFallbackIpSalt: Buffer | null = null;
+  private static devFallbackKycKey: Buffer | null = null;
+
+  private static isDevOrTestRuntime(): boolean {
+    if ((process.env.VERCEL_ENV || '').trim().toLowerCase() === 'production') {
+      return false;
+    }
+    const env = (process.env.NODE_ENV || '').trim();
+    return env === 'development' || env === 'test';
+  }
+
+  private static getDevFallbackIpSalt(): Buffer {
+    if (!this.isDevOrTestRuntime()) {
+      throw new Error('Development IP_HASH_SALT fallback is forbidden outside development/test.');
+    }
+    if (!this.devFallbackIpSalt) {
+      this.devFallbackIpSalt = crypto.randomBytes(this.MIN_IP_SALT_BYTES);
+    }
+    return this.devFallbackIpSalt;
+  }
+
+  private static getDevFallbackKycKey(): Buffer {
+    if (!this.isDevOrTestRuntime()) {
+      throw new Error('Development KYC_ENCRYPTION_KEY fallback is forbidden outside development/test.');
+    }
+    if (!this.devFallbackKycKey) {
+      this.devFallbackKycKey = crypto.randomBytes(this.AES_256_KEY_BYTES);
+    }
+    return this.devFallbackKycKey;
+  }
+
+  private static hasSufficientKeyEntropy(buf: Buffer): boolean {
+    if (buf.every((byte) => byte === 0)) {
+      return false;
+    }
+    return new Set(buf).size >= this.MIN_UNIQUE_SECRET_BYTES;
+  }
+
+  /**
+   * Decodes and validates a strict 32-byte (256-bit) AES-256-GCM key from an
+   * environment variable. Accepts:
+   * - 64 hexadecimal characters (exact 32 bytes)
+   * - 44-character canonical standard Base64 ending in '=' (exact 32 bytes)
+   * - 43-character canonical unpadded Base64URL (exact 32 bytes)
+   *
+   * Never silently truncates, pads, derives via hashing, or echoes secret values.
+   */
+  public static parseKycEncryptionKey(raw: string): Buffer {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    let decoded: Buffer | null = null;
+
+    if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+      decoded = Buffer.from(trimmed, 'hex');
+    } else if (/^[A-Za-z0-9+/]{43}=$/.test(trimmed)) {
+      const candidate = Buffer.from(trimmed, 'base64');
+      if (candidate.length === this.AES_256_KEY_BYTES && candidate.toString('base64') === trimmed) {
+        decoded = candidate;
+      }
+    } else if (/^[A-Za-z0-9_-]{43}$/.test(trimmed)) {
+      const candidate = Buffer.from(trimmed, 'base64url');
+      if (
+        candidate.length === this.AES_256_KEY_BYTES &&
+        candidate.toString('base64url') === trimmed
+      ) {
+        decoded = candidate;
+      }
+    }
+
+    if (!decoded || decoded.length !== this.AES_256_KEY_BYTES) {
+      throw new Error(
+        'Invalid cryptographic configuration: KYC_ENCRYPTION_KEY must decode to exactly 32 bytes (256 bits) for AES-256-GCM using 64 hexadecimal characters, canonical 44-character Base64, or canonical 43-character Base64URL.'
+      );
+    }
+
+    if (!this.hasSufficientKeyEntropy(decoded)) {
+      throw new Error(
+        'Invalid cryptographic configuration: KYC_ENCRYPTION_KEY failed key strength validation (all-zero or low-entropy key material is not permitted). Provide a cryptographically random 32-byte key.'
+      );
+    }
+
+    return decoded;
+  }
+
+  /**
+   * Decodes and validates IP_HASH_SALT for HMAC-SHA256 IP hashing.
+   * Requires at least 32 decoded bytes (256 bits) encoded as:
+   * - Even-length hexadecimal (64+ hex characters)
+   * - Canonical standard Base64 (decodes to >= 32 bytes)
+   * - Canonical unpadded Base64URL (decodes to >= 32 bytes)
+   */
+  public static parseIpHashSalt(raw: string): Buffer {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    let decoded: Buffer | null = null;
+
+    // Pure hexadecimal strings (even-length or malformed odd-length) are always parsed
+    // strictly as hex so short or odd-length hex values never fall through to Base64URL.
+    if (/^[0-9a-fA-F]+$/.test(trimmed)) {
+      if (trimmed.length % 2 === 0) {
+        const candidate = Buffer.from(trimmed, 'hex');
+        if (candidate.length >= this.MIN_IP_SALT_BYTES) {
+          decoded = candidate;
+        }
+      }
+    } else if (/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed) && trimmed.length % 4 === 0) {
+      const candidate = Buffer.from(trimmed, 'base64');
+      if (candidate.length >= this.MIN_IP_SALT_BYTES && candidate.toString('base64') === trimmed) {
+        decoded = candidate;
+      }
+    } else if (/^[A-Za-z0-9_-]+$/.test(trimmed)) {
+      const candidate = Buffer.from(trimmed, 'base64url');
+      if (
+        candidate.length >= this.MIN_IP_SALT_BYTES &&
+        candidate.toString('base64url') === trimmed
+      ) {
+        decoded = candidate;
+      }
+    }
+
+    if (!decoded || decoded.length < this.MIN_IP_SALT_BYTES) {
+      throw new Error(
+        'Invalid cryptographic configuration: IP_HASH_SALT must decode to at least 32 bytes (256 bits) using hexadecimal (64+ even hex characters), canonical Base64, or canonical Base64URL.'
+      );
+    }
+
+    if (!this.hasSufficientKeyEntropy(decoded)) {
+      throw new Error(
+        'Invalid cryptographic configuration: IP_HASH_SALT failed strength validation (all-zero or low-entropy salt material is not permitted). Provide a cryptographically random 32-byte salt.'
+      );
+    }
+
+    return decoded;
+  }
+
+  private static areSecretBuffersEqual(a: Buffer, b: Buffer): boolean {
+    if (a.length !== b.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(a, b);
+  }
+
+  private static assertDistinctProductionSecrets(kycKey: Buffer, ipHashSalt: Buffer): void {
+    if (this.isDevOrTestRuntime()) {
+      return;
+    }
+    if (this.areSecretBuffersEqual(kycKey, ipHashSalt)) {
+      throw new Error(
+        'Invalid cryptographic configuration: KYC_ENCRYPTION_KEY and IP_HASH_SALT must be independently generated and must not decode to identical secret material in production.'
+      );
+    }
+  }
+
+  /**
+   * Resolves the HMAC-SHA256 IP hashing salt.
+   * Fails closed outside development/test when unset, and always validates format when set.
+   */
+  private static resolveIpHashSalt(checkPeerDistinctness: boolean = true): Buffer {
+    const raw = process.env.IP_HASH_SALT?.trim();
+    if (!raw) {
+      if (this.isDevOrTestRuntime()) {
+        return this.getDevFallbackIpSalt();
+      }
+      throw new Error(
+        'Refusing to run without IP_HASH_SALT in production. Configure a stable >= 32-byte (256-bit) salt encoded as 64+ hex characters, canonical Base64, or canonical Base64URL.'
+      );
+    }
+    const salt = this.parseIpHashSalt(raw);
+    if (checkPeerDistinctness && !this.isDevOrTestRuntime()) {
+      const rawKycKey = process.env.KYC_ENCRYPTION_KEY?.trim();
+      if (rawKycKey) {
+        let parsedKycKey: Buffer | null = null;
+        try {
+          parsedKycKey = this.parseKycEncryptionKey(rawKycKey);
+        } catch {
+          parsedKycKey = null;
+        }
+        if (parsedKycKey) {
+          this.assertDistinctProductionSecrets(parsedKycKey, salt);
+        }
+      }
+    }
+    return salt;
+  }
+
+  /**
+   * Resolves the exact 32-byte AES-256-GCM key from KYC_ENCRYPTION_KEY.
+   * Fails closed outside development/test when unset, and always validates format when set.
+   */
+  private static resolveKycKey(checkPeerDistinctness: boolean = true): Buffer {
+    const raw = process.env.KYC_ENCRYPTION_KEY?.trim();
+    if (!raw) {
+      if (this.isDevOrTestRuntime()) {
+        return this.getDevFallbackKycKey();
+      }
+      throw new Error(
+        'Refusing to run without KYC_ENCRYPTION_KEY in production. Configure a stable 32-byte (256-bit) AES-256-GCM key encoded as 64 hex characters, canonical 44-character Base64, or canonical 43-character Base64URL.'
+      );
+    }
+    const key = this.parseKycEncryptionKey(raw);
+    if (checkPeerDistinctness && !this.isDevOrTestRuntime()) {
+      const rawSalt = process.env.IP_HASH_SALT?.trim();
+      if (rawSalt) {
+        let parsedSalt: Buffer | null = null;
+        try {
+          parsedSalt = this.parseIpHashSalt(rawSalt);
+        } catch {
+          parsedSalt = null;
+        }
+        if (parsedSalt) {
+          this.assertDistinctProductionSecrets(key, parsedSalt);
+        }
+      }
+    }
+    return key;
+  }
+
+  /**
+   * Startup safeguard executed by both the Node server and Vercel serverless handler.
+   * - In production (or any non-dev/test mode): requires valid, distinct KYC_ENCRYPTION_KEY and IP_HASH_SALT.
+   * - In development/test: allows unset secrets (process-local fallback), but rejects malformed configured values.
+   */
+  public static assertCryptoConfiguration(): void {
+    const kycKey = this.resolveKycKey(false);
+    const ipHashSalt = this.resolveIpHashSalt(false);
+    this.assertDistinctProductionSecrets(kycKey, ipHashSalt);
+  }
+
+  /**
+   * Produces a privacy-preserving, non-reversible keyed HMAC-SHA256 digest of a client IP.
+   */
+  public static hashIp(ip: string | undefined): string | undefined {
+    if (!ip || typeof ip !== 'string') return undefined;
+    const trimmed = ip.trim();
+    if (!trimmed) return undefined;
+    const salt = this.resolveIpHashSalt();
+    return crypto.createHmac('sha256', salt).update(trimmed).digest('hex').slice(0, 16);
+  }
+
+  /**
+   * Produces a domain-separated, non-reversible keyed HMAC-SHA256 digest for rate-limit
+   * identifiers (e.g., `email`, `ip`, or future subject types) using `IP_HASH_SALT`.
+   *
+   * Defaults to 32 hex characters (128 bits) for new subject domains; callers preserving
+   * existing active bucket keys may pass an explicit compatible length (clamped to 16..64).
+   */
+  public static hashRateLimitSubject(
+    domain: string,
+    value: string | undefined,
+    hexLength: number = 32
+  ): string | undefined {
+    if (!domain || typeof domain !== 'string') return undefined;
+    if (!value || typeof value !== 'string') return undefined;
+    const normalizedDomain = domain.trim().toLowerCase();
+    const trimmedValue = value.trim();
+    if (!normalizedDomain || !trimmedValue) return undefined;
+
+    const clampedLength = Math.max(16, Math.min(64, Math.floor(hexLength)));
+    const salt = this.resolveIpHashSalt();
+    return crypto
+      .createHmac('sha256', salt)
+      .update(`${normalizedDomain}:${trimmedValue}`)
+      .digest('hex')
+      .slice(0, clampedLength);
+  }
+
+  /**
+   * Encrypts sensitive KYC fields or document payloads using AES-256-GCM.
+   * Format: "enc:v1:<iv_hex>:<authTag_hex>:<ciphertext_hex>"
+   */
+  public static encryptField(plaintext: string): string {
+    const key = this.resolveKycKey();
+    const iv = crypto.randomBytes(this.AES_256_GCM_IV_BYTES);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv, {
+      authTagLength: this.AES_256_GCM_AUTH_TAG_BYTES,
+    });
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    return `enc:v1:${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+  }
+
+  /**
+   * Decrypts an AES-256-GCM field produced by encryptField.
+   * Strictly enforces 12-byte IV, 16-byte authentication tag, and authTagLength: 16.
+   */
+  public static decryptField(payload: string): string {
+    if (typeof payload !== 'string') {
+      throw new Error('Malformed encrypted payload.');
+    }
+    const parts = payload.split(':');
+    if (parts.length !== 5 || parts[0] !== 'enc' || parts[1] !== 'v1') {
+      throw new Error('Malformed encrypted payload.');
+    }
+
+    const ivHex = parts[2];
+    const authTagHex = parts[3];
+    const ciphertextHex = parts[4];
+
+    if (
+      !/^[0-9a-fA-F]{24}$/.test(ivHex) ||
+      !/^[0-9a-fA-F]{32}$/.test(authTagHex) ||
+      (ciphertextHex.length > 0 && !/^(?:[0-9a-fA-F]{2})+$/.test(ciphertextHex))
+    ) {
+      throw new Error('Malformed encrypted payload.');
+    }
+
+    const key = this.resolveKycKey();
+    const iv = Buffer.from(ivHex, 'hex');
+    const authTag = Buffer.from(authTagHex, 'hex');
+    const ciphertext = Buffer.from(ciphertextHex, 'hex');
+
+    if (
+      iv.length !== this.AES_256_GCM_IV_BYTES ||
+      authTag.length !== this.AES_256_GCM_AUTH_TAG_BYTES
+    ) {
+      throw new Error('Malformed encrypted payload.');
+    }
+
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, {
+      authTagLength: this.AES_256_GCM_AUTH_TAG_BYTES,
+    });
+    decipher.setAuthTag(authTag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return decrypted.toString('utf8');
+  }
+
+  /**
+   * Keyed HMAC-SHA256 blind index for BVN/NIN deduplication without storing plaintext.
+   */
+  public static hashIdentityNumber(kind: 'BVN' | 'NIN', value: string): string {
+    const normalized = value.replace(/\D/g, '');
+    const key = this.resolveKycKey();
+    return crypto.createHmac('sha256', key).update(`${kind}:${normalized}`).digest('hex');
+  }
+
+  /**
+   * Masks a sensitive identifier leaving only the last 4 digits.
+   */
+  public static maskIdentityNumber(value: string): string {
+    const digits = value.replace(/\D/g, '');
+    if (digits.length <= 4) return '****';
+    return `${'*'.repeat(digits.length - 4)}${digits.slice(-4)}`;
+  }
+
+  /**
+   * Computes a SHA-256 hex checksum of raw binary data (e.g., uploaded KYC documents).
+   */
+  public static sha256Buffer(data: Buffer): string {
+    return crypto.createHash('sha256').update(data).digest('hex');
+  }
 }

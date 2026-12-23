@@ -1,17 +1,18 @@
 /**
  * Beyond Financials - Primary Footer Component
- * 
- * Public footer. Customer links only. Admin tools are not linked from here.
+ *
+ * Public footer. Customer links, accurate platform availability disclosures, and mobile app status.
+ * Admin tools are never linked from the public footer.
  */
 
 import React from 'react';
 import { BrandLogo } from '../ui/BrandLogo';
 import { Link } from '../../router/Router';
-import { ShieldCheck, Lock, Landmark, Globe2, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="bg-[#001B40] text-slate-300 border-t border-[#06285A] pt-16 pb-12">
+    <footer className="bg-[#001B40] text-slate-300 border-t border-white/10 pt-16 pb-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-white/10">
           {/* Brand Column */}
@@ -19,70 +20,68 @@ export const Footer: React.FC = () => {
             <Link to="/" className="inline-block focus:outline-none">
               <BrandLogo variant="monochrome-white" size="lg" />
             </Link>
-            <p className="text-sm text-slate-400 max-w-sm leading-relaxed">
-              One place for your financial journey. Beyond Financials is preparing digital banking, savings, loans, payments, and future wealth services for people and businesses in Nigeria.
+            <p className="text-sm text-slate-300 max-w-sm leading-relaxed">
+              A unified digital financial platform designed for individuals and businesses in Nigeria — bringing digital wallets, savings vaults, structured credit, utility payments, and wealth planning together.
             </p>
-            <div className="flex flex-wrap items-center gap-2 pt-2">
-              <span className="px-2.5 py-1 rounded-full bg-white/10 text-white font-mono text-xs border border-white/15">
-                beyondfinancials.ng
-              </span>
-              <span className="px-2.5 py-1 rounded-full bg-[#0046AD] text-white font-semibold text-xs border border-blue-400/30">
-                Nigeria Nationwide
-              </span>
-            </div>
+            <p className="text-xs text-slate-400">
+              beyondfinancials.ng · Nigeria · iOS &amp; Android Apps Coming Soon
+            </p>
           </div>
 
-          {/* Services Hub & Product Information Links */}
+          {/* Products Links */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-widest text-[#FBBF24]">
-              Services Hub
+            <h4 className="text-xs font-semibold tracking-wide text-[#FBBF24]">
+              Products
             </h4>
-            <ul className="space-y-2.5 text-sm text-slate-400">
+            <ul className="space-y-2.5 text-sm text-slate-300">
               <li>
-                <Link to="/services" className="hover:text-white font-semibold text-slate-300 transition-colors flex items-center gap-1.5">
-                  <span>All Services Hub</span>
-                  <ArrowRight className="w-3 h-3 text-[#FBBF24]" />
+                <Link
+                  to="/services"
+                  className="hover:text-white font-semibold transition-colors inline-flex items-center gap-1.5"
+                >
+                  <span>All Products</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#FBBF24]" />
                 </Link>
               </li>
               <li>
-                <Link to="/services/banking" className="hover:text-white transition-colors">
-                  Digital Banking
+                <Link to="/services/banking" className="text-slate-400 hover:text-white transition-colors">
+                  Digital Wallet &amp; Payouts
                 </Link>
               </li>
               <li>
-                <Link to="/services/savings" className="hover:text-white transition-colors">
-                  Disciplined Savings
+                <Link to="/services/savings" className="text-slate-400 hover:text-white transition-colors">
+                  Savings Vaults
                 </Link>
               </li>
               <li>
-                <Link to="/services/loans" className="hover:text-white transition-colors">
-                  Transparent Loans
+                <Link to="/services/loans" className="text-slate-400 hover:text-white transition-colors">
+                  Credit &amp; Loans
                 </Link>
               </li>
               <li>
-                <Link to="/services/payments" className="hover:text-white transition-colors">
-                  Everyday Payments
+                <Link to="/services/payments" className="text-slate-400 hover:text-white transition-colors">
+                  Utility Bills &amp; Payments
                 </Link>
               </li>
               <li>
-                <Link to="/services/investments" className="hover:text-white transition-colors">
-                  Investments (Future)
+                <Link to="/services/investments" className="text-slate-400 hover:text-white transition-colors">
+                  Investments &amp; Capital Markets
                 </Link>
               </li>
               <li>
-                <Link to="/services/crypto" className="hover:text-white transition-colors">
-                  Digital Assets (Future)
+                <Link to="/services/crypto" className="text-slate-400 hover:text-white transition-colors">
+                  Wealth &amp; Digital Assets
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Trust & Company Links */}
+          {/* Company & Trust Links */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-widest text-[#FBBF24]">
-              Trust & Information
+            <h4 className="text-xs font-semibold tracking-wide text-[#FBBF24]">
+              Company &amp; Trust
             </h4>
-            <ul className="space-y-2 text-sm text-slate-400">
+            <ul className="space-y-2.5 text-sm text-slate-400">
               <li>
                 <Link to="/about" className="hover:text-white transition-colors">
                   About Beyond Financials
@@ -90,7 +89,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link to="/security" className="hover:text-white transition-colors">
-                  Security
+                  Security &amp; Privacy
                 </Link>
               </li>
               <li>
@@ -100,62 +99,64 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link to="/contact" className="hover:text-white transition-colors">
-                  Contact & Inquiries
+                  Contact Us
                 </Link>
               </li>
               <li>
                 <Link to="/privacy" className="hover:text-white transition-colors">
-                  Privacy Policy (Pre-Launch)
+                  Privacy Policy
                 </Link>
               </li>
               <li>
                 <Link to="/terms" className="hover:text-white transition-colors">
-                  Terms of Service (Pre-Launch)
+                  Terms of Service
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Architecture & Security */}
+          {/* Customer Portal Access */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-widest text-[#FBBF24]">
-              Our promise
+            <h4 className="text-xs font-semibold tracking-wide text-[#FBBF24]">
+              Customer Portal
             </h4>
-            <ul className="space-y-2 text-sm text-slate-400">
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>Clear service status</span>
+            <ul className="space-y-2.5 text-sm text-slate-400">
+              <li>
+                <Link to="/register" className="hover:text-white transition-colors">
+                  Create Account
+                </Link>
               </li>
-              <li className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-[#FBBF24]" />
-                <span>Careful with your information</span>
+              <li>
+                <Link to="/login" className="hover:text-white transition-colors">
+                  Sign In
+                </Link>
               </li>
-              <li className="flex items-center gap-2">
-                <Landmark className="w-4 h-4 text-blue-400" />
-                <span>No live services yet</span>
+              <li>
+                <Link to="/app" className="hover:text-white transition-colors">
+                  Web Dashboard
+                </Link>
               </li>
-              <li className="flex items-center gap-2">
-                <Globe2 className="w-4 h-4 text-indigo-400" />
-                <span>Nigeria, internationally minded</span>
+              <li className="pt-2 text-xs text-slate-400 leading-relaxed">
+                Apple App Store &amp; Google Play mobile apps are currently in preparation (Coming Soon).
               </li>
             </ul>
           </div>
         </div>
 
-        {/* Regulatory & Project Disclaimer */}
-        <div className="pt-8 space-y-4 text-xs text-slate-400 leading-relaxed">
-          <div className="p-4 rounded-xl bg-black/30 border border-white/10">
-            <p className="font-semibold text-slate-200 mb-1">
-              Pre-launch notice
+        {/* Platform Availability & Regulatory Transparency Notice */}
+        <div className="pt-8 space-y-5 text-xs text-slate-400 leading-relaxed">
+          <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
+            <p className="font-semibold text-slate-200">
+              Platform Availability &amp; Important Disclosures
             </p>
             <p className="text-slate-400">
-              Beyond Financials is preparing to launch. Services described on this website are not operational unless a page explicitly says they are available. Investments, digital assets, and international services are planned. Joining the waitlist registers your interest. It does not open an account, approve a loan, or reserve a product. Beyond Financials is not a licensed bank, and this website does not claim regulatory approvals.
+              Beyond Financials is a financial technology platform and is not a licensed commercial bank, and does not claim CBN commercial banking licensing or NDIC deposit insurance. Digital wallet accounting, internal ledger savings vaults, indicative loan quotes, and account security controls operate within the customer web portal. Internal ledger balances do not represent independently safeguarded bank deposits or guaranteed returns. External bank payout requests, identity verification (KYC), and credit applications require manual review and approval is never guaranteed. Live external banking connectivity, automated third-party utility vendor fulfillment, regulated brokerage or exchange execution, and live digital asset trading or custody are not operational unless explicitly enabled with required approvals and partner integrations.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 text-slate-400 text-xs">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2 text-slate-400 text-xs">
             <p>&copy; {new Date().getFullYear()} Beyond Financials. All rights reserved.</p>
-            <span>Pre-launch · beyondfinancials.ng</span>
+            <span>beyondfinancials.ng · Lagos, Nigeria</span>
           </div>
         </div>
       </div>

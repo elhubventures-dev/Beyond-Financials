@@ -5,7 +5,15 @@
  * active link states, and seamless integration with Express SPA fallback.
  */
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  ReactNode,
+} from 'react';
 
 interface RouterContextType {
   pathname: string;
@@ -30,6 +38,8 @@ export const RouterProvider: React.FC<RouterProviderProps> = ({ children }) => {
     }
     return '/';
   });
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
 
   useEffect(() => {
     const handlePopState = () => {
@@ -40,14 +50,15 @@ export const RouterProvider: React.FC<RouterProviderProps> = ({ children }) => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigate = (to: string, options?: { replace?: boolean; scrollToTop?: boolean }) => {
+  const navigate = useCallback((to: string, options?: { replace?: boolean; scrollToTop?: boolean }) => {
     if (typeof window === 'undefined') return;
 
     const targetUrl = to.startsWith('/') ? to : `/${to}`;
-    
+    const [withoutHash, hash] = targetUrl.split('#');
+    const nextPathname = (withoutHash.split('?')[0] || '/');
+
     // Check if it's an anchor jump on current page
-    if (targetUrl.includes('#') && targetUrl.split('#')[0] === pathname) {
-      const hash = targetUrl.split('#')[1];
+    if (hash !== undefined && nextPathname === pathnameRef.current) {
       const elem = document.getElementById(hash);
       if (elem) {
         elem.scrollIntoView({ behavior: 'smooth' });
@@ -61,12 +72,12 @@ export const RouterProvider: React.FC<RouterProviderProps> = ({ children }) => {
       window.history.pushState({}, '', targetUrl);
     }
 
-    setPathname(targetUrl.split('#')[0] || '/');
+    pathnameRef.current = nextPathname;
+    setPathname(nextPathname);
 
     if (options?.scrollToTop !== false) {
       // Check if hash exists in targetUrl
-      if (targetUrl.includes('#')) {
-        const hash = targetUrl.split('#')[1];
+      if (hash !== undefined) {
         setTimeout(() => {
           const elem = document.getElementById(hash);
           if (elem) {
@@ -79,7 +90,7 @@ export const RouterProvider: React.FC<RouterProviderProps> = ({ children }) => {
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
     }
-  };
+  }, []);
 
   return (
     <RouterContext.Provider value={{ pathname, navigate }}>

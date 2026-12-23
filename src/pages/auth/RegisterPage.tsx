@@ -143,7 +143,7 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-5rem)] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-slate-50">
+    <div className="min-h-[calc(100vh-5rem)] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F8FAFC] dark:bg-[#060D1B]">
       <div className="sm:mx-auto sm:w-full sm:max-w-xl">
         <div className="flex justify-center mb-6">
           <Link to="/" className="inline-block focus:outline-none">
@@ -152,29 +152,37 @@ export const RegisterPage: React.FC = () => {
         </div>
 
         <div className="text-center">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#001B40] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight">
             Create your Beyond Financials Account
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Establish your unified identity foundation across all future financial services
+          <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg mx-auto">
+            Create your Beyond Financials account and access your customer web portal. Some financial services and external integrations are being introduced progressively and may require additional verification or availability confirmation.
           </p>
         </div>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-xl">
-        <div className="bg-white py-8 px-6 shadow-sm border border-slate-200/80 rounded-2xl sm:px-10">
-          {/* Regulatory & Scope Clarification Banner */}
-          <div className="mb-6 p-3.5 bg-blue-50/80 border border-blue-100 rounded-xl flex items-start gap-3 text-xs text-blue-900">
-            <Info className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold">Before you create a profile:</span> We do not ask for your BVN, NIN, or identity documents here. Identity checks will be explained when financial services open.
+        <div className="bg-white dark:bg-[#0C172B] py-8 px-6 shadow-sm border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:px-10">
+          {/* Email Verification & Account Expectations Notice */}
+          <div className="mb-6 p-4 bg-blue-50/80 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/60 rounded-xl flex items-start gap-3 text-xs text-blue-950 dark:text-blue-100 leading-relaxed">
+            <Info className="w-4 h-4 text-[#0046AD] dark:text-blue-400 flex-shrink-0 mt-0.5" />
+            <div className="space-y-1.5">
+              <p>
+                <span className="font-bold">Email verification &amp; onboarding:</span> After creating your account, we send a verification email so you can confirm your email address. We never ask for BVN, NIN, or identity documents during initial registration.
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                Account registration does not guarantee loan approval, investment eligibility, immediate access to every financial service, external bank transfer availability, third-party bill fulfillment, or automated identity verification.
+              </p>
             </div>
           </div>
 
           {/* Error Banner */}
           {errorMessage && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-red-800 text-sm animate-in fade-in">
-              <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div
+              role="alert"
+              className="mb-6 p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl flex items-start gap-3 text-red-800 dark:text-red-200 text-sm animate-in fade-in"
+            >
+              <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
               <div className="flex-1">
                 <p className="font-semibold">{errorMessage}</p>
               </div>
@@ -254,9 +262,10 @@ export const RegisterPage: React.FC = () => {
               <div className="flex gap-2">
                 <div className="relative w-36">
                   <select
+                    aria-label="Country dialing code"
                     value={selectedCountry}
                     onChange={(e) => setSelectedCountry(e.target.value)}
-                    className="w-full h-full py-2.5 pl-3 pr-8 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0046AD] cursor-pointer"
+                    className="w-full h-full py-2.5 pl-3 pr-8 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0046AD] cursor-pointer"
                   >
                     {COUNTRY_OPTIONS.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -302,8 +311,9 @@ export const RegisterPage: React.FC = () => {
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -414,10 +424,10 @@ export const RegisterPage: React.FC = () => {
           </form>
 
           {/* Footer Navigation */}
-          <div className="mt-8 pt-6 border-t border-slate-100 text-center">
-            <p className="text-xs text-slate-500">
+          <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 text-center">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Already have an account?{' '}
-              <Link to="/login" className="font-bold text-[#0046AD] hover:underline">
+              <Link to="/login" className="font-bold text-[#0046AD] dark:text-blue-400 hover:underline">
                 Sign in here
               </Link>
             </p>
@@ -425,9 +435,9 @@ export const RegisterPage: React.FC = () => {
         </div>
 
         {/* Security Assurance Badge */}
-        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-slate-400">
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>NDPA Data Privacy & Encrypted Identity Vault</span>
+        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span>NDPA-Aligned Data Privacy &amp; HttpOnly Session Security</span>
         </div>
       </div>
     </div>

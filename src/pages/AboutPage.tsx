@@ -1,234 +1,234 @@
 /**
- * Beyond Financials - About Us & Mission Architecture
- * 
- * Route: /about
- * Purpose: Deliver crystal-clear institutional context, vision, and principles
- * without inventing fake metrics, fabricated founders, or unearned awards.
+ * Beyond Financials - About Us & Platform Mission (/about)
+ *
+ * Presents the Beyond Financials mission, real platform architecture,
+ * operational honesty, and customer-first commitments without fabricated
+ * customer counts, awards, or pre-launch waitlist framing.
  */
 
 import React from 'react';
 import { SEOHead } from '../components/seo/SEOHead';
-import { Badge } from '../components/ui/Badge';
-import { Card } from '../components/ui/Card';
 import { Link } from '../router/Router';
+import { useAuth } from '../providers/AuthProvider';
 import {
   Compass,
   Target,
   ShieldCheck,
   Zap,
   Users,
-  Building2,
-  Lock,
   Layers,
   ArrowRight,
-  Sparkles,
   Scale,
   HeartHandshake,
-  CheckCircle2,
   Clock,
-  Landmark,
-  PiggyBank,
-  HandCoins,
-  ReceiptText,
 } from 'lucide-react';
 
 interface AboutPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
-export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
+export const AboutPage: React.FC<AboutPageProps> = () => {
+  const { isAuthenticated } = useAuth();
+
   const problemsAndSolutions = [
     {
       problem: 'Fragmented Financial Accounts',
       problemDesc:
-        'Nigerians typically manage 3 to 6 disparate apps for bank transfers, goal savings, credit applications, and utility bills—leading to scattered balances and lost visibility.',
-      solution: 'One Unified Financial Relationship',
+        'People and small businesses often juggle 3 to 6 separate apps for wallet balances, goal savings, credit schedules, and utility payments — losing clarity across scattered histories.',
+      solution: 'One Connected Customer Portal',
       solutionDesc:
-        'A single profile for banking, savings, loans, and payments, so your money is easier to understand.',
+        'Beyond Financials brings your NGN digital wallet, savings vaults, structured credit workspace, utility bill records, bank payouts, and wealth overview onto one reconciled ledger.',
     },
     {
       problem: 'Predatory & Harassing Lending Practices',
       problemDesc:
-        'Unethical quick-loan apps resort to contact list scraping, hidden compounding penalties, and defamatory intimidation when cash flows are misaligned.',
-      solution: 'Ethical, Transparent Credit Underwriting',
+        'Abusive lending apps rely on phone-book contact scraping, opaque charges, and third-party intimidation whenever borrowers face cash-flow strain.',
+      solution: 'Ethical, Manual Credit Underwriting',
       solutionDesc:
-        'Clear terms before you accept a loan, and a commitment not to contact your friends or family about your finances.',
+        'Upfront instalment previews before submission, a strict 60% debt-to-income affordability guardrail, manual review, and a permanent ban on contact-list scraping or harassment.',
     },
     {
-      problem: 'Leaking Balances & Undisciplined Savings',
+      problem: 'Eroding Savings & Exaggerated Yield Claims',
       problemDesc:
-        'When savings sit in standard transactional accounts, impulsive spending and frequent debits erode emergency buffers and long-term financial goals.',
-      solution: 'Automated & Locked Goal Vaults',
+        'Everyday spending quickly drains unsegregated balances, while many platforms promote unrealistic or guaranteed return rates that obscure risk.',
+      solution: 'Non-Interest-Bearing Goal Savings Vaults',
       solutionDesc:
-        'Isolated savings pockets with automated rounding rules, structured deposit schedules, and emergency protection that help build genuine financial resilience.',
+        'Dedicated Flexible and Time-Locked internal ledger vaults keep goal balances cleanly separated from daily wallet spending with 0% advertised interest and zero fabricated yield promises. Internal ledger balances do not represent independently safeguarded bank deposits.',
     },
     {
-      problem: 'Opaque Fees & Unreliable Bill Settlement',
+      problem: 'Opaque Settlement & Unclear Operational Boundaries',
       problemDesc:
-        'Hidden maintenance levies and failed utility purchases leave families in the dark without electricity tokens or instant transaction receipts.',
-      solution: 'Payments you can follow',
+        'Users are rarely told which actions are automated, which require manual compliance or Treasury checks, and which partner integrations are still expanding.',
+      solution: 'Radical Operational Honesty',
       solutionDesc:
-        'Airtime, power, television, and other bills in the same place as your money, with a result you can see. Payments are not live yet.',
+        'We clearly label what is active inside the web portal, where manual KYC, credit, and Treasury reviews apply, and which external vendor, brokerage, and mobile app releases are coming soon.',
     },
   ];
 
   const foundationalPrinciples = [
     {
-      icon: <Layers className="w-5 h-5 text-[#0046AD]" />,
-      title: 'Simplicity',
-      desc: 'Essential money services in one experience, instead of a pile of separate apps.',
+      icon: <Layers className="w-5 h-5 text-[#0046AD] dark:text-blue-400" />,
+      title: 'Unified Simplicity',
+      desc: 'Essential financial workspaces organized inside one responsive web portal — with native iOS and Android apps coming soon.',
     },
     {
-      icon: <Scale className="w-5 h-5 text-amber-600" />,
-      title: 'Radical Transparency',
-      desc: 'No hidden maintenance fees, no surprise debit deductions, and no ambiguous terms. What you see is precisely what is debited or credited.',
+      icon: <Scale className="w-5 h-5 text-amber-600 dark:text-amber-400" />,
+      title: 'Operational Transparency',
+      desc: 'We state plainly that Beyond Financials is a financial technology platform, not a licensed commercial bank, and clearly explain manual review workflows.',
     },
     {
-      icon: <ShieldCheck className="w-5 h-5 text-emerald-600" />,
-      title: 'Security-conscious design',
-      desc: 'Secure access, identity checks, and careful handling of personal information are part of how the service is being shaped.',
+      icon: <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+      title: 'Security by Architecture',
+      desc: 'Protected by HttpOnly cookie sessions, CSRF origin checks, optional WebAuthn passkeys on supported devices, encrypted KYC storage, and role-based staff governance.',
     },
     {
-      icon: <HeartHandshake className="w-5 h-5 text-teal-600" />,
-      title: 'Ethical Responsibility',
-      desc: 'We strictly reject predatory lending, aggressive debt collection tactics, and speculative promises. We treat customer dignity as non-negotiable.',
+      icon: <HeartHandshake className="w-5 h-5 text-teal-600 dark:text-teal-400" />,
+      title: 'Customer Dignity First',
+      desc: 'Zero phone-book scraping, zero third-party borrower shaming, and zero guaranteed investment or savings return claims.',
     },
     {
-      icon: <Users className="w-5 h-5 text-indigo-600" />,
-      title: 'Inclusive Accessibility',
-      desc: 'We will explain identity checks before they are required, and we will not ask for more than a service needs.',
+      icon: <Users className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
+      title: 'Structured KYC Progression',
+      desc: 'Clear Tier 1–3 identity verification requirements explained up front so customers understand exactly what each transaction limit requires.',
     },
     {
-      icon: <Zap className="w-5 h-5 text-blue-600" />,
-      title: 'Dependable service',
-      desc: 'Transfers and payments are being designed so you can tell whether they completed.',
+      icon: <Zap className="w-5 h-5 text-blue-600 dark:text-blue-400" />,
+      title: 'Double-Entry Accountability',
+      desc: 'Every internal transfer, vault movement, utility bill entry, repayment, and payout hold posts as a balanced ledger record with a reference ID.',
     },
   ];
 
   const targetAudiences = [
     {
-      title: 'Everyday Consumers & Savers',
-      desc: 'People who want a digital account, goal savings, and everyday bill payments when those services open.',
-      badge: 'Retail',
+      title: 'Everyday Consumers & Families',
+      desc: 'Households organizing daily NGN wallet balances, emergency buffers, rent and tuition goal vaults, and recurring utility records.',
+      segment: 'Retail',
     },
     {
       title: 'Salary Earners & Civil Servants',
-      desc: 'Working professionals who want salary, savings, and future financing to live in one relationship.',
-      badge: 'Employed',
+      desc: 'Professionals managing structured cash flow, disciplined goal reserves, and transparent instalment credit reviewed against fair DTI limits.',
+      segment: 'Employed',
     },
     {
       title: 'Entrepreneurs & Small Businesses',
-      desc: 'Owners who want business collections and a clearer view of money coming in.',
-      badge: 'Business',
+      desc: 'Operators who want printable ledger statements, saved beneficiary directories, and guided bank payout tracking in one workspace.',
+      segment: 'Business',
     },
     {
-      title: 'Agency Banking Operators',
-      desc: 'Neighbourhood agents who help people nearby access and move money.',
-      badge: 'Agency',
+      title: 'Students & Young Professionals',
+      desc: 'First-time financial planners building consistent saving habits and transparent credit awareness without predatory app traps.',
+      segment: 'Next Gen',
     },
     {
-      title: 'Students & Young Adults',
-      desc: 'People opening their first serious financial relationship and learning to set money aside. Fees, if any, will be published before launch.',
-      badge: 'Next Gen',
+      title: 'Suitability-Minded Planners',
+      desc: 'Customers documenting risk profiles and consolidated NGN wealth allocations ahead of regulated capital-markets expansion.',
+      segment: 'Wealth',
     },
     {
-      title: 'Future Global Earners',
-      desc: 'Remote professionals and cross-border freelancers preparing for upcoming digital asset liquidation and international remittance channels.',
-      badge: 'Roadmap',
+      title: 'Expanding Ecosystem Partners',
+      desc: 'Merchants, agent networks, and licensed financial institutions exploring compliant integrations as our partner scope expands.',
+      segment: 'Ecosystem',
     },
   ];
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white dark:bg-[#060D1B]">
       <SEOHead
-        title="About Beyond Financials - One Financial Ecosystem for Nigeria"
-        description="Beyond Financials is preparing a connected financial platform for people and businesses in Nigeria. Read our vision, who we serve, and the values behind the company."
+        title="About Beyond Financials | Digital Financial Platform for Nigeria"
+        description="Learn about Beyond Financials, our mission, our unified NGN financial web portal, operational transparency, and upcoming iOS and Android apps."
         canonicalPath="/about"
       />
 
       {/* Hero Section */}
-      <section className="relative pt-16 pb-20 bg-linear-to-b from-[#001B40] to-[#002866] text-white overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#FBBF24_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
+      <section className="relative pt-14 pb-20 lg:pt-20 lg:pb-24 bg-gradient-to-b from-[#001B40] to-[#042454] text-white border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="max-w-3xl space-y-5">
+            <p className="text-xs sm:text-sm font-semibold text-[#FBBF24]">
+              About Beyond Financials
+            </p>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-8">
-          <div className="max-w-3xl space-y-4">
-            <div className="flex items-center gap-2">
-              <Badge variant="warning" size="md">
-                About Beyond Financials
-              </Badge>
-              <span className="text-xs font-semibold text-blue-200">
-                Pre-launch
-              </span>
-            </div>
-
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold font-display tracking-tight text-white leading-tight">
-              Financial services designed around{' '}
+            <h1 className="text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold font-display tracking-tight text-white leading-[1.08] text-balance">
+              Financial tools designed around{' '}
               <span className="text-[#FBBF24]">real financial lives</span>.
             </h1>
 
-            <p className="text-lg sm:text-xl text-slate-300 leading-relaxed max-w-2xl">
-              We are building a unified, transparent, and disciplined financial ecosystem for Nigeria—bringing digital banking, smart savings, ethical credit, and everyday payments into one single, dependable relationship.
+            <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-2xl">
+              Beyond Financials is a Nigerian financial technology platform uniting NGN wallet accounting, internal ledger savings vaults, transparent credit workflows, utility bill records, bank payouts, and wealth tracking inside one secure web portal.
             </p>
           </div>
 
-          {/* Quick Metrics / Focus Badges */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-white/15">
+          {/* Grounded Platform Facts */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 border-t border-white/15">
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Who it is for</div>
-              <div className="text-lg font-bold text-white mt-1">People & businesses</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Platform Today
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                Responsive Web Portal
+              </div>
             </div>
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Experience</div>
-              <div className="text-lg font-bold text-white mt-1">One relationship</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Accounting Core
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                Double-Entry Ledger
+              </div>
             </div>
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Credit ethos</div>
-              <div className="text-lg font-bold text-white mt-1">No contact scraping</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Credit Ethos
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                Zero Contact Scraping
+              </div>
             </div>
             <div className="p-4 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">Today</div>
-              <div className="text-lg font-bold text-white mt-1">Preparing to launch</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#FBBF24]">
+                Mobile Apps
+              </div>
+              <div className="text-base sm:text-lg font-bold text-white mt-1">
+                iOS &amp; Android Soon
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       {/* Vision & Mission Grid */}
-      <section className="py-20 bg-[#F8FAFC] border-b border-gray-100">
+      <section className="py-20 bg-[#F8FAFC] dark:bg-[#060D1B] border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-            {/* Vision Card */}
-            <div className="p-8 sm:p-10 rounded-2xl bg-white border border-gray-200 shadow-xs space-y-6">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-[#0046AD]">
-                <Compass className="w-6 h-6" />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="p-8 sm:p-10 rounded-2xl bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800 space-y-5">
+              <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-900/50 flex items-center justify-center text-[#0046AD] dark:text-blue-400">
+                <Compass className="w-5 h-5" />
               </div>
               <div className="space-y-3">
-                <span className="text-xs font-bold uppercase tracking-widest text-[#0046AD]">
+                <p className="text-xs font-bold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
                   Our Long-Term Vision
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#001B40]">
-                  One Account. Every Financial Need.
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#001B40] dark:text-white">
+                  One Account. Every Essential Financial Workflow.
                 </h2>
-                <p className="text-slate-600 leading-relaxed text-base">
-                  We want people and businesses in Nigeria to manage more of their financial life in one place, without guessing at terms or jumping between disconnected apps. Beyond Financials is that experience, and it is still preparing to launch.
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-sm sm:text-base">
+                  We want individuals and businesses across Nigeria to manage their NGN liquidity, goal reserves, structured financing, bills, and future regulated investments from one transparent relationship — without guesswork or hidden conditions.
                 </p>
               </div>
             </div>
 
-            {/* Mission Card */}
-            <div className="p-8 sm:p-10 rounded-2xl bg-white border border-gray-200 shadow-xs space-y-6">
-              <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
-                <Target className="w-6 h-6" />
+            <div className="p-8 sm:p-10 rounded-2xl bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800 space-y-5">
+              <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                <Target className="w-5 h-5" />
               </div>
               <div className="space-y-3">
-                <span className="text-xs font-bold uppercase tracking-widest text-amber-600">
-                  Our mission
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#001B40]">
-                  Financial tools that respect people
+                <p className="text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400">
+                  Our Mission
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold font-display text-[#001B40] dark:text-white">
+                  Financial Technology Built on Clarity &amp; Respect
                 </h2>
-                <p className="text-slate-600 leading-relaxed text-base">
-                  We are building services that make everyday money clearer, encourage saving, and treat credit with dignity. Investments and digital assets are part of the longer vision, and they are not available yet.
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-sm sm:text-base">
+                  We engineer accountable financial software with disciplined double-entry accounting, honest risk disclosures, manual compliance and Treasury controls, and complete respect for customer privacy. Beyond Financials is a fintech platform, not a licensed commercial bank.
                 </p>
               </div>
             </div>
@@ -237,54 +237,46 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
       </section>
 
       {/* The Problem & Our Solution */}
-      <section className="py-20 bg-white">
+      <section className="py-20 bg-white dark:bg-[#0C172B]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="max-w-3xl space-y-4">
-            <Badge variant="blue" size="md">
-              The Need for Beyond Financials
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] tracking-tight">
-              Why We Are Building Beyond Financials
+          <div className="max-w-3xl space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
+              Why Beyond Financials Exists
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight">
+              Solving Everyday Financial Friction Honestly
             </h2>
-            <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
-              Nigeria’s financial technology sector has expanded rapidly, yet significant structural pain points remain for consumers and business owners. Here is how we address them.
+            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+              Digital finance in Nigeria has grown rapidly, yet clarity, dignity, and honest operational boundaries remain rare. Here is how our platform addresses them.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
             {problemsAndSolutions.map((item, idx) => (
               <div
                 key={idx}
-                className="p-6 sm:p-8 rounded-2xl border border-gray-200/90 bg-white hover:border-[#0046AD]/30 transition-all space-y-6 shadow-2xs"
+                className="p-6 sm:p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#060D1B] space-y-6"
               >
-                {/* Problem Box */}
-                <div className="space-y-2 pb-5 border-b border-gray-100">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-rose-500" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-rose-700">
-                      The Current Friction
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-bold text-[#001B40]">
+                <div className="space-y-2 pb-5 border-b border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                    The Common Friction
+                  </p>
+                  <h3 className="text-lg font-bold font-display text-[#001B40] dark:text-white">
                     {item.problem}
                   </h3>
-                  <p className="text-sm text-slate-500 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                     {item.problemDesc}
                   </p>
                 </div>
 
-                {/* Solution Box */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                      The Beyond Financials Approach
-                    </span>
-                  </div>
-                  <h4 className="text-lg font-bold text-[#001B40]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    The Beyond Financials Approach
+                  </p>
+                  <h4 className="text-lg font-bold font-display text-[#001B40] dark:text-white">
                     {item.solution}
                   </h4>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {item.solutionDesc}
                   </p>
                 </div>
@@ -295,17 +287,17 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
       </section>
 
       {/* Foundational Principles */}
-      <section className="py-20 bg-[#F8FAFC] border-t border-b border-gray-200/80">
+      <section className="py-20 bg-[#F8FAFC] dark:bg-[#060D1B] border-t border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="text-center max-w-3xl mx-auto space-y-4">
-            <Badge variant="blue" size="md">
-              Our Core Operating Tenets
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] tracking-tight">
-              Principles That Guide Every Feature
+          <div className="text-center max-w-3xl mx-auto space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
+              Operating Tenets
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight">
+              Principles Behind Every Workspace
             </h2>
-            <p className="text-base sm:text-lg text-slate-600">
-              Technology, product choices, and partnerships are guided by these commitments.
+            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300">
+              Engineering choices, compliance reviews, and partner integrations follow these non-negotiable standards.
             </p>
           </div>
 
@@ -313,15 +305,15 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
             {foundationalPrinciples.map((item, idx) => (
               <div
                 key={idx}
-                className="p-6 rounded-2xl bg-white border border-gray-200/90 shadow-2xs space-y-4 hover:border-[#0046AD]/30 transition-colors"
+                className="p-6 rounded-2xl bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800 space-y-4 hover:border-[#0046AD]/40 transition-colors"
               >
-                <div className="p-3 bg-[#F8FAFC] rounded-xl border border-gray-200 w-fit">
+                <div className="p-2.5 bg-[#F8FAFC] dark:bg-[#060D1B] rounded-xl border border-slate-200 dark:border-slate-800 w-fit">
                   {item.icon}
                 </div>
-                <h3 className="text-lg font-bold text-[#001B40]">
+                <h3 className="text-lg font-bold font-display text-[#001B40] dark:text-white">
                   {item.title}
                 </h3>
-                <p className="text-sm text-slate-500 leading-relaxed">
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {item.desc}
                 </p>
               </div>
@@ -330,18 +322,18 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
         </div>
       </section>
 
-      {/* Who We Are Building For */}
-      <section className="py-20 bg-white">
+      {/* Who We Serve */}
+      <section className="py-20 bg-white dark:bg-[#0C172B]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="max-w-3xl space-y-4">
-            <Badge variant="blue" size="md">
-              Ecosystem Reach
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] tracking-tight">
-              Who We Serve Across Nigeria
+          <div className="max-w-3xl space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
+              Built for Nigeria
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight">
+              Who Uses Beyond Financials
             </h2>
-            <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
-              Beyond Financials is for households, workers, and businesses across Nigeria, with room to serve people whose lives reach beyond the country.
+            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+              Designed for households, salaried professionals, entrepreneurs, and future ecosystem partners who value disciplined money tools.
             </p>
           </div>
 
@@ -349,18 +341,18 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
             {targetAudiences.map((aud, idx) => (
               <div
                 key={idx}
-                className="p-6 rounded-2xl border border-gray-200 bg-white space-y-3 hover:border-gray-300 transition-colors"
+                className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#060D1B] space-y-3"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                    {aud.badge}
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold uppercase tracking-wider text-[#0046AD] dark:text-blue-400">
+                    {aud.segment}
                   </span>
-                  <span className="text-xs font-mono text-slate-400">Segment {idx + 1}</span>
+                  <span className="font-mono text-slate-400 dark:text-slate-500">0{idx + 1}</span>
                 </div>
-                <h3 className="text-base font-bold text-[#001B40]">
+                <h3 className="text-base font-bold font-display text-[#001B40] dark:text-white">
                   {aud.title}
                 </h3>
-                <p className="text-sm text-slate-500 leading-relaxed">
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {aud.desc}
                 </p>
               </div>
@@ -369,67 +361,58 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
         </div>
       </section>
 
-      {/* Future Roadmap & Regulatory Transparency Notice */}
-      <section className="py-16 bg-[#F8FAFC] border-t border-gray-200">
+      {/* Platform Reality & Expansion Scope */}
+      <section className="py-16 bg-[#F8FAFC] dark:bg-[#060D1B] border-t border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="p-8 sm:p-10 rounded-2xl bg-white border border-blue-200/80 shadow-xs space-y-6">
+          <div className="p-8 sm:p-10 rounded-2xl bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800 space-y-6">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-blue-50 text-[#0046AD]">
+              <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-[#0046AD] dark:text-blue-400 border border-blue-100 dark:border-blue-900/50">
                 <Clock className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-[#001B40]">
-                  What you can expect
+                <h3 className="text-lg font-bold font-display text-[#001B40] dark:text-white">
+                  Operational Clarity: Today vs. Expanding Scope
                 </h3>
-                <p className="text-xs text-slate-500">
-                  A customer view of what is happening now, and what comes later
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  A transparent breakdown of how the platform operates across web, manual compliance, and future releases.
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-              <div className="space-y-2 p-4 rounded-xl bg-slate-50 border border-slate-200/70">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#0046AD]">
-                    Now
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
-                    Open
-                  </span>
-                </div>
-                <h4 className="text-sm font-bold text-[#001B40]">Join the waitlist</h4>
-                <p className="text-xs text-slate-500">
-                  Tell us which services matter to you. We will share launch updates. This does not open an account.
+              <div className="space-y-2 p-5 rounded-xl bg-[#F8FAFC] dark:bg-[#060D1B] border border-slate-200 dark:border-slate-800">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  Customer Web Portal Today
+                </p>
+                <h4 className="text-sm font-bold text-[#001B40] dark:text-white">
+                  Wallet, Vaults, Bills &amp; Account Security
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Register and manage your double-entry NGN wallet, ₦0 internal transfers, internal ledger savings vaults, bill records, beneficiary directory, printable statements, and optional WebAuthn passkeys on supported devices.
                 </p>
               </div>
 
-              <div className="space-y-2 p-4 rounded-xl bg-slate-50 border border-slate-200/70">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                    Coming soon
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">
-                    Preparing
-                  </span>
-                </div>
-                <h4 className="text-sm font-bold text-[#001B40]">Banking, savings, loans, and payments</h4>
-                <p className="text-xs text-slate-500">
-                  Everyday money services are being prepared. They are not available to use yet.
+              <div className="space-y-2 p-5 rounded-xl bg-[#F8FAFC] dark:bg-[#060D1B] border border-slate-200 dark:border-slate-800">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0046AD] dark:text-blue-400">
+                  Manual Governance Workflows
+                </p>
+                <h4 className="text-sm font-bold text-[#001B40] dark:text-white">
+                  KYC Verification, Credit &amp; Bank Payouts
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Identity verification tiers, loan underwriting (with 60% DTI limits), and external bank payout settlement undergo deliberate manual Compliance and Treasury review rather than blind automation.
                 </p>
               </div>
 
-              <div className="space-y-2 p-4 rounded-xl bg-slate-50 border border-slate-200/70">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                    Later
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
-                    Planned
-                  </span>
-                </div>
-                <h4 className="text-sm font-bold text-[#001B40]">Investments and digital assets</h4>
-                <p className="text-xs text-slate-500">
-                  Wealth tools and digital-asset services are part of the longer vision. We do not show products, prices, or returns.
+              <div className="space-y-2 p-5 rounded-xl bg-[#F8FAFC] dark:bg-[#060D1B] border border-slate-200 dark:border-slate-800">
+                <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  Coming Soon &amp; Expanding Scope
+                </p>
+                <h4 className="text-sm font-bold text-[#001B40] dark:text-white">
+                  iOS &amp; Android Apps, Live Vendors &amp; Regulated Markets
+                </h4>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Official Apple App Store and Google Play apps, live third-party utility vendor fulfillment, regulated brokerage execution, and live digital asset services are planned ahead and clearly labeled until live.
                 </p>
               </div>
             </div>
@@ -437,34 +420,34 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onOpenWaitlist }) => {
         </div>
       </section>
 
-      {/* Conversion Banner */}
-      <section className="py-20 bg-[#001B40] text-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-8">
+      {/* Portal CTA Banner */}
+      <section className="py-20 bg-[#001B40] text-white border-t border-white/10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7">
           <div className="space-y-3">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#FBBF24]">
-              Join the Movement
-            </span>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display">
-              Be Part of Nigeria’s Unified Financial Future
+            <p className="text-xs font-semibold tracking-wide text-[#FBBF24]">
+              Customer Web Portal · iOS &amp; Android Coming Soon
+            </p>
+            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-display text-balance">
+              Explore Beyond Financials Today
             </h2>
             <p className="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Join the waitlist to hear when Beyond Financials opens. A place on the list is not an account and not a loan approval.
+              Create your free account to explore the responsive customer web portal or browse our complete financial product catalog.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <button
-              onClick={() => onOpenWaitlist()}
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-[#FBBF24] text-[#001B40] font-bold text-base hover:bg-yellow-400 active:bg-yellow-500 transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-2"
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
+            <Link
+              to={isAuthenticated ? '/app' : '/register'}
+              className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-[#FBBF24] text-[#001B40] font-bold text-sm sm:text-base hover:bg-amber-300 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <span>Join the Waitlist</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
+              <span>{isAuthenticated ? 'Open Customer Portal' : 'Create Free Account'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
             <Link
               to="/services"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-white/10 hover:bg-white/15 text-white font-bold text-base transition-colors border border-white/20 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm sm:text-base transition-colors border border-white/20 inline-flex items-center justify-center whitespace-nowrap"
             >
-              <span>Explore Services Hub</span>
+              Explore All Products
             </Link>
           </div>
         </div>

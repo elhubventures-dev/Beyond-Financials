@@ -3,26 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Beyond Financials | Unified Digital Financial Services</title>
-    <meta name="description" content="Beyond Financials is preparing digital banking, savings, loans, payments, investments, and digital-asset services for Nigeria. Join the waitlist. Services are not live yet." />
-    <meta name="keywords" content="Beyond Financials, digital financial services, digital banking, savings, loans, payments, investments, digital assets, financial services Nigeria" />
-    <link rel="canonical" href="https://beyondfinancials.ng" />
+    <title>Beyond Financials | Digital Financial Platform for Nigeria</title>
+    <meta name="description" content="Manage digital wallets, goal savings vaults, structured loans, bill payments, and wealth tools in one secure financial platform for Nigeria." />
+    <meta name="keywords" content="Beyond Financials, digital wallet Nigeria, savings vaults, personal loans, utility bill payments, bank payouts, wealth management Nigeria" />
+    <link rel="canonical" href="https://beyondfinancials.ng/" />
     
     <!-- Open Graph Metadata -->
-    <meta property="og:title" content="Beyond Financials | Unified Digital Financial Services" />
-    <meta property="og:description" content="A modern financial services company preparing a connected platform for Nigeria. Join the waitlist. Services are not live yet." />
+    <meta property="og:title" content="Beyond Financials | Digital Financial Platform for Nigeria" />
+    <meta property="og:description" content="Manage digital wallets, goal savings vaults, structured loans, bill payments, and wealth tools in one secure financial platform for Nigeria." />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://beyondfinancials.ng" />
+    <meta property="og:url" content="https://beyondfinancials.ng/" />
     <meta property="og:site_name" content="Beyond Financials" />
     <meta property="og:image" content="https://beyondfinancials.ng/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Beyond Financials logo" />
+    <meta property="og:image:alt" content="Beyond Financials — Digital Financial Platform" />
     
     <!-- Twitter Cards -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Beyond Financials | Unified Digital Financial Services" />
-    <meta name="twitter:description" content="Digital banking, savings, loans, payments, investments, and digital assets — preparing to launch in Nigeria. Join the waitlist." />
+    <meta name="twitter:title" content="Beyond Financials | Digital Financial Platform for Nigeria" />
+    <meta name="twitter:description" content="Manage digital wallets, goal savings vaults, structured loans, bill payments, and wealth tools in one secure financial platform for Nigeria." />
     <meta name="twitter:image" content="https://beyondfinancials.ng/og-image.png" />
     
     <!-- Favicon / Theme -->
@@ -31,16 +31,18 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#0A2540" />
+    <meta name="theme-color" content="#001B40" />
 
     <!-- Google Fonts: Plus Jakarta Sans for clean body & Outfit for authoritative display headers -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    <!-- Prevent theme flash (FOUC) before React mounts -->
+    <script src="/theme-init.js"></script>
   </head>
-  <body class="h-full bg-slate-50 text-slate-900 antialiased font-sans selection:bg-amber-400 selection:text-slate-900">
+  <body class="h-full bg-slate-50 dark:bg-[#060D1B] text-slate-900 dark:text-slate-100 antialiased font-sans selection:bg-amber-400 selection:text-slate-900 transition-colors duration-200">
     <div id="root" class="min-h-full flex flex-col"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTheme } from '../../providers/ThemeProvider';
 
 interface BrandLogoProps {
   variant?: 'full' | 'icon-only' | 'monochrome-white' | 'white';
@@ -32,10 +33,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   size = 'md',
   className = '',
 }) => {
-  const isDark = variant === 'monochrome-white' || variant === 'white';
+  const { isDark: isThemeDark } = useTheme();
   const isIconOnly = variant === 'icon-only';
+  const useLightOnDark =
+    variant === 'monochrome-white' || variant === 'white' || (variant === 'full' && isThemeDark);
 
-  if (isIconOnly || isDark) {
+  if (isIconOnly || useLightOnDark) {
     return (
       <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
         <img

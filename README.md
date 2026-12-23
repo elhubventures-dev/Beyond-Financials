@@ -134,3 +134,33 @@ Future prompts must adhere to the established foundation:
 2. **Feature Status Integrity:** Always clearly distinguish between Phase 1 active modules and future capabilities.
 3. **Provider Plug-In:** Implement real providers by creating concrete classes that implement the contracts in `src/providers/contracts.ts`.
 4. **Data Privacy:** Never collect BVN, NIN, passwords, or cards on public marketing pages.
+
+---
+
+## 7. Production Cryptographic Secrets & Key Generation
+
+Production deployments (both Node server and Vercel serverless) fail closed at startup and on cryptographic operations unless both `KYC_ENCRYPTION_KEY` and `IP_HASH_SALT` are configured, valid, high-entropy, and distinct.
+
+### Secret Requirements & Accepted Encodings
+- **`KYC_ENCRYPTION_KEY`** — Must decode to **exact 32 cryptographically random bytes (256 bits)** for AES-256-GCM encryption:
+  - 64 hexadecimal characters (`[0-9a-fA-F]{64}`), **or**
+  - Canonical 44-character standard Base64 ending in `=`, **or**
+  - Canonical 43-character unpadded Base64URL.
+- **`IP_HASH_SALT`** — Must decode to **at least 32 cryptographically random bytes (256 bits)** for HMAC-SHA256 IP digests:
+  - Even-length hexadecimal with 64 or more hex characters, **or**
+  - Canonical standard Base64 decoding to `>= 32` bytes, **or**
+  - Canonical unpadded Base64URL decoding to `>= 32` bytes.
+- **Independent Secrets Required:** `KYC_ENCRYPTION_KEY` and `IP_HASH_SALT` must be independently generated and **must never decode to identical secret material**. Production startup and crypto operations reject identical secrets.
+
+### Secure Generation Examples (Run Separately for Each Secret)
+```bash
+openssl rand -hex 32
+```
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+### Operational Secret Management
+- Store production secrets exclusively in a secure deployment secret manager (never in source control, `.env` files committed to git, logs, or audit reports).
+- Back up `KYC_ENCRYPTION_KEY` and `IP_HASH_SALT` securely and keep both values stable across all deployments and server instances. Rotating or losing `KYC_ENCRYPTION_KEY` without an audited re-encryption procedure makes existing encrypted KYC records unrecoverable.
+

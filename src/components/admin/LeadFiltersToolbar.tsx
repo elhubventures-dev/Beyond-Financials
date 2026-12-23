@@ -1,12 +1,17 @@
 /**
  * Beyond Financials - Lead Management Search & Filtering Toolbar
- * 
- * Provides responsive multi-attribute filtering for administrators.
+ *
+ * Responsive multi-attribute filtering toolbar with full light & dark mode parity.
  */
 
 import React from 'react';
-import { Search, Filter, RotateCcw, SlidersHorizontal, ArrowUpDown } from 'lucide-react';
-import { LeadFilterParams, LeadStatus, InterestCategory, AcquisitionSource } from '../../types/domain';
+import { Search, Filter, RotateCcw } from 'lucide-react';
+import {
+  LeadFilterParams,
+  LeadStatus,
+  InterestCategory,
+  AcquisitionSource,
+} from '../../types/domain';
 
 interface LeadFiltersToolbarProps {
   filters: LeadFilterParams;
@@ -36,8 +41,8 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
     { value: 'SAVINGS', label: 'Smart Savings' },
     { value: 'LOANS', label: 'Loans & Credit' },
     { value: 'PAYMENTS', label: 'Bill Payments' },
-    { value: 'INVESTMENTS', label: 'Investments (Future)' },
-    { value: 'CRYPTO', label: 'Crypto Assets (Future)' },
+    { value: 'INVESTMENTS', label: 'Capital Markets' },
+    { value: 'CRYPTO', label: 'Digital Assets (Future)' },
     { value: 'MERCHANTS', label: 'Merchant Services' },
     { value: 'AGENTS', label: 'Agency Banking' },
     { value: 'OTHER', label: 'Other Interests' },
@@ -67,20 +72,23 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
     Boolean(filters.startDate) ||
     Boolean(filters.endDate);
 
+  const selectClass =
+    'w-full px-3 py-2 text-xs font-medium text-[#001B40] dark:text-slate-100 bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0046AD] cursor-pointer';
+
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+    <div className="bg-white dark:bg-[#0C172B] border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
       {/* Search and Primary Filters */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
         {/* Full Text Search */}
         <div className="md:col-span-4 relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             id="admin-lead-search"
             placeholder="Search by name, email, phone, or ID..."
             value={filters.q || ''}
             onChange={(e) => onFilterChange({ q: e.target.value, page: 1 })}
-            className="w-full pl-9.5 pr-4 py-2 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all placeholder:text-slate-400"
+            className="w-full pl-9 pr-4 py-2 text-xs text-[#001B40] dark:text-white bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0046AD] placeholder:text-slate-400"
           />
         </div>
 
@@ -96,7 +104,7 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
                 page: 1,
               })
             }
-            className="w-full px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white cursor-pointer"
+            className={selectClass}
           >
             {statusOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -118,7 +126,7 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
                 page: 1,
               })
             }
-            className="w-full px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white cursor-pointer"
+            className={selectClass}
           >
             {interestOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -140,7 +148,7 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
                 page: 1,
               })
             }
-            className="w-full px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white cursor-pointer"
+            className={selectClass}
           >
             {sourceOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -151,7 +159,7 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
         </div>
 
         {/* Sort and Reset */}
-        <div className="md:col-span-2 flex items-center gap-2 justify-end">
+        <div className="md:col-span-2 flex items-center gap-2">
           <select
             id="admin-sort-by"
             aria-label="Sort Order"
@@ -163,7 +171,7 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
                 sortOrder: sortOrder as 'asc' | 'desc',
               });
             }}
-            className="px-2.5 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+            className={selectClass}
           >
             <option value="createdAt-desc">Newest First</option>
             <option value="createdAt-asc">Oldest First</option>
@@ -173,8 +181,9 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
 
           {isFiltered && (
             <button
+              type="button"
               onClick={onReset}
-              className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+              className="p-2 text-slate-500 dark:text-slate-400 hover:text-[#001B40] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer shrink-0"
               title="Reset all filters"
               aria-label="Reset all filters"
             >
@@ -185,20 +194,21 @@ export const LeadFiltersToolbar: React.FC<LeadFiltersToolbarProps> = ({
       </div>
 
       {/* Results Sub-bar */}
-      <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
-        <div className="flex items-center gap-2">
-          <span>
-            Found <strong className="text-slate-900">{totalResults}</strong> prospective lead{totalResults === 1 ? '' : 's'}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-2.5">
+          <span className="tabular-nums">
+            Found <strong className="text-[#001B40] dark:text-white">{totalResults.toLocaleString()}</strong>{' '}
+            prospective lead{totalResults === 1 ? '' : 's'}
           </span>
           {isFiltered && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] font-medium">
+            <span className="inline-flex items-center gap-1 text-[#0046AD] dark:text-blue-400 font-semibold">
               <Filter className="w-3 h-3" /> Filters active
             </span>
           )}
         </div>
 
-        <div className="text-[11px] text-slate-400">
-          Showing page {filters.page || 1}
+        <div className="text-xs text-slate-400 font-mono tabular-nums">
+          Page {filters.page || 1}
         </div>
       </div>
     </div>

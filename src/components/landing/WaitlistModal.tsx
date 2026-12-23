@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { CheckCircle, ShieldAlert, Sparkles, ArrowRight, Lock } from 'lucide-react';
 import { WaitlistInterestCategory, WaitlistSubmission } from '../../types/domain';
+import { apiFetch } from '../../utils/apiSession';
 
 interface WaitlistModalProps {
   isOpen: boolean;
@@ -145,7 +146,7 @@ export const WaitlistModal: React.FC<WaitlistModalProps> = ({
 
     setIsLoading(true);
     try {
-      const response = await fetch('/api/waitlist', {
+      const response = await apiFetch('/api/waitlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

@@ -4,8 +4,10 @@
  */
 
 import express from 'express';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApp } from './app';
+import { assertProcessMode } from './email/config';
+import { resolveTrustProxySetting } from './services/rateLimitStore';
 
 export function restoreApiPath(req: IncomingMessage): void {
   const current = req.url || '/';
@@ -39,7 +41,10 @@ export function restoreApiPath(req: IncomingMessage): void {
 }
 
 export function createVercelApp() {
+  assertProcessMode();
   const root = express();
+  root.disable('x-powered-by');
+  root.set('trust proxy', resolveTrustProxySetting());
   root.use((req, _res, next) => {
     restoreApiPath(req);
     next();
@@ -48,4 +53,22 @@ export function createVercelApp() {
   return root;
 }
 
-export default createVercelApp();
+let cachedVercelApp: ReturnType<typeof createVercelApp> | null = null;
+
+function vercelHandler(req: IncomingMessage, res: ServerResponse): void {
+  if (!cachedVercelApp) {
+    cachedVercelApp = createVercelApp();
+  }
+  cachedVercelApp(req, res);
+}
+
+// Fail closed immediately on Vercel serverless cold start or production module load.
+if (
+  process.env.VERCEL ||
+  process.env.NODE_ENV === 'production' ||
+  (process.env.VERCEL_ENV || '').trim().toLowerCase() === 'production'
+) {
+  cachedVercelApp = createVercelApp();
+}
+
+export default vercelHandler;

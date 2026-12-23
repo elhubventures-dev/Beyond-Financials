@@ -280,3 +280,172 @@ export function renderPasswordChanged(input: { firstName: string; changedAt: str
     ...document,
   };
 }
+
+export function renderTransactionReceiptEmail(input: {
+  firstName: string;
+  heading: string;
+  summary: string;
+  reference: string;
+  amountFormatted: string;
+  directionLabel?: string;
+  counterparty?: string;
+  token?: string;
+  occurredAt: string;
+  actionPath?: string;
+}): RenderedEmail {
+  const name = escapeHtml(escapeText(input.firstName).slice(0, 80));
+  const lines = [
+    `<strong>Reference:</strong> ${escapeHtml(input.reference)}`,
+    `<strong>Amount:</strong> ${escapeHtml(input.amountFormatted)}`,
+    ...(input.directionLabel ? [`<strong>Type:</strong> ${escapeHtml(input.directionLabel)}`] : []),
+    ...(input.counterparty ? [`<strong>Details:</strong> ${escapeHtml(input.counterparty)}`] : []),
+    ...(input.token ? [`<strong>Prepaid Token:</strong> ${escapeHtml(input.token)}`] : []),
+    `<strong>Date (UTC):</strong> ${escapeHtml(input.occurredAt)}`,
+  ];
+
+  const ctaUrl = input.actionPath ? configuredPage(input.actionPath) : configuredPage('/app/statements');
+  const document = render({
+    preheader: `${input.heading} — ${input.amountFormatted} (Ref: ${input.reference})`,
+    heading: input.heading,
+    paragraphs: [
+      `Hello ${name},`,
+      escapeHtml(input.summary),
+      'Keep this transaction receipt for your records. You can download your full monthly NGN wallet or loan statement at any time from your Beyond Financials portal.',
+    ],
+    panel: {
+      title: 'Transaction receipt',
+      lines,
+    },
+    ...(ctaUrl ? { cta: { label: 'View Account Statements', href: ctaUrl } } : {}),
+    footerNote:
+      'This is an automated transactional receipt for activity on your Beyond Financials account. Do not reply with sensitive credentials.',
+  });
+
+  return {
+    subject: `${input.heading} (${input.amountFormatted}) — Beyond Financials`,
+    ...document,
+  };
+}
+
+export function renderAccountAlertEmail(input: {
+  firstName: string;
+  heading: string;
+  summary: string;
+  reference?: string;
+  statusLabel: string;
+  occurredAt: string;
+  actionPath?: string;
+}): RenderedEmail {
+  const name = escapeHtml(escapeText(input.firstName).slice(0, 80));
+  const lines = [
+    `<strong>Status:</strong> ${escapeHtml(input.statusLabel)}`,
+    ...(input.reference ? [`<strong>Reference:</strong> ${escapeHtml(input.reference)}`] : []),
+    `<strong>Recorded At (UTC):</strong> ${escapeHtml(input.occurredAt)}`,
+  ];
+
+  const ctaUrl = input.actionPath ? configuredPage(input.actionPath) : configuredPage('/app');
+  const document = render({
+    preheader: `${input.heading} — ${input.statusLabel}`,
+    heading: input.heading,
+    paragraphs: [
+      `Hello ${name},`,
+      escapeHtml(input.summary),
+      'If you do not recognize this update or need support, sign in to your Beyond Financials portal and contact our compliance team immediately.',
+    ],
+    panel: {
+      title: 'Account alert',
+      lines,
+    },
+    ...(ctaUrl ? { cta: { label: 'Open Customer Portal', href: ctaUrl } } : {}),
+    footerNote: 'This is an automated operational alert for your Beyond Financials account.',
+  });
+
+  return {
+    subject: `${input.heading} — Beyond Financials`,
+    ...document,
+  };
+}
+
+export function renderMonthlyStatementEmail(input: {
+  firstName: string;
+  periodLabel: string;
+  accountNumber: string;
+  openingBalance: string;
+  totalCredits: string;
+  totalDebits: string;
+  closingBalance: string;
+  entryCount: number;
+  verificationHash: string;
+}): RenderedEmail {
+  const name = escapeHtml(escapeText(input.firstName).slice(0, 80));
+  const statementsUrl = configuredPage('/app/statements');
+  const document = render({
+    preheader: `Your Beyond Financials ${input.periodLabel} NGN wallet statement summary.`,
+    heading: `Monthly Account Statement — ${input.periodLabel}`,
+    paragraphs: [
+      `Hello ${name},`,
+      `Here is the verified summary for your Beyond Financials NGN Wallet (${escapeHtml(input.accountNumber)}) covering ${escapeHtml(input.periodLabel)}.`,
+      'Sign in to your portal to print the full itemized ledger or export a spreadsheet-ready CSV copy.',
+    ],
+    panel: {
+      title: `Statement summary (${input.entryCount} posted entries)`,
+      lines: [
+        `<strong>Account Number:</strong> ${escapeHtml(input.accountNumber)}`,
+        `<strong>Opening Balance:</strong> ${escapeHtml(input.openingBalance)}`,
+        `<strong>Total Credits:</strong> ${escapeHtml(input.totalCredits)}`,
+        `<strong>Total Debits:</strong> ${escapeHtml(input.totalDebits)}`,
+        `<strong>Closing Balance:</strong> ${escapeHtml(input.closingBalance)}`,
+        `<strong>Verification Checksum:</strong> ${escapeHtml(input.verificationHash.slice(0, 24))}`,
+      ],
+    },
+    ...(statementsUrl ? { cta: { label: 'Open Full Statement', href: statementsUrl } } : {}),
+    footerNote: 'Requested from your authenticated Beyond Financials customer portal.',
+  });
+
+  return {
+    subject: `Beyond Financials Statement Summary (${input.periodLabel})`,
+    ...document,
+  };
+}
+
+export function renderStaffInvitation(input: {
+  firstName: string;
+  inviterName?: string;
+  roles: string[];
+  inviteUrl: string;
+  expiresAt: string;
+}): RenderedEmail {
+  const name = escapeHtml(escapeText(input.firstName).slice(0, 80));
+  const inviter = input.inviterName
+    ? escapeHtml(escapeText(input.inviterName).slice(0, 120))
+    : 'A Beyond Financials Super Administrator';
+  const rolesLabel = escapeHtml(input.roles.join(', '));
+  const expiresLabel = escapeHtml(input.expiresAt);
+
+  const document = render({
+    preheader: 'You have been invited to activate a Beyond Financials staff account.',
+    heading: 'You are invited to Beyond Financials',
+    paragraphs: [
+      `Hello ${name},`,
+      `${inviter} has invited you to activate a Beyond Financials staff account. Use the single-use invitation link below to set your password and complete onboarding.`,
+      'If you were not expecting this invitation, you can safely ignore this email and no account will be created.',
+    ],
+    panel: {
+      title: 'Invitation details',
+      lines: [
+        `<strong>Assigned Role(s):</strong> ${rolesLabel}`,
+        `<strong>Expires (UTC):</strong> ${expiresLabel}`,
+      ],
+    },
+    cta: { label: 'Accept Staff Invitation', href: input.inviteUrl },
+    secondaryLink: { label: 'Or copy this invitation link', href: input.inviteUrl },
+    footerNote:
+      'This single-use staff invitation link expires automatically. Beyond Financials will never ask you to send your password by email.',
+  });
+
+  return {
+    subject: 'Your Beyond Financials staff invitation',
+    ...document,
+  };
+}
+

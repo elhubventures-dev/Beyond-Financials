@@ -13,10 +13,10 @@ import { Link } from '../router/Router';
 import { ShieldCheck, Lock, FileText, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
 
 interface PrivacyPolicyPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
-export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onOpenWaitlist }) => {
+export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = () => {
   return (
     <div className="min-h-screen bg-white">
       <SEOHead

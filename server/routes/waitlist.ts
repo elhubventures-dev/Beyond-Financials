@@ -8,14 +8,23 @@
 
 import { Router, Request, Response, NextFunction } from 'express';
 import { AppError } from '../middleware/errorHandler';
+import { adminAuthMiddleware, requireAdminPermission } from '../middleware/adminAuth';
+import { Permission } from '../types/auth';
 import { leadStore } from '../services/leadStore';
 import { notifyWaitlistCreated } from '../services/notificationService';
 import { CryptoService } from '../services/cryptoService';
+import {
+  applyRateLimitHeaders,
+  selectStrictestRateLimitDecision,
+} from '../middleware/authRateLimit';
+import {
+  buildHashedEmailSubject,
+  buildHashedIpSubject,
+  rateLimitStore,
+  readRateLimitEnvInt,
+} from '../services/rateLimitStore';
 
 export const waitlistRouter = Router();
-
-// Rate limiting map: records timestamps per IP/Email (in-memory)
-const waitlistRateMap = new Map<string, number[]>();
 
 // Validation regex helpers
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,21 +42,46 @@ const SENSITIVE_KEYWORDS = [
   /\bprivate\s*key\b/i,
 ];
 
-// Flood protection helper: max 6 submissions per 10 minutes per IP/email
-function checkWaitlistRateLimit(key: string): boolean {
-  const now = Date.now();
-  const windowMs = 10 * 60 * 1000;
-  const maxAttempts = process.env.NODE_ENV === 'test' ? 10000 : 6;
+// Distributed flood protection: max 6 submissions per 10 minutes per hashed IP & hashed email
+// Explicitly fail-open for this non-security public pre-launch marketing intake route.
+async function enforceWaitlistRateLimit(
+  req: Request,
+  res: Response,
+  scope: 'public:waitlist' | 'public:waitlist-unsubscribe',
+  email?: unknown
+): Promise<boolean> {
+  const windowMs = readRateLimitEnvInt('RATE_LIMIT_WAITLIST_WINDOW_MS', 10 * 60 * 1000);
+  const maxRequests = readRateLimitEnvInt('RATE_LIMIT_WAITLIST_MAX', 6, 1, 10_000);
 
-  const timestamps = waitlistRateMap.get(key) || [];
-  const validTimestamps = timestamps.filter((t) => now - t < windowMs);
-
-  if (validTimestamps.length >= maxAttempts) {
+  const ipDecision = await rateLimitStore.consume({
+    scope,
+    subjectKey: buildHashedIpSubject(req),
+    windowMs,
+    maxRequests,
+    failureMode: 'fail-open',
+  });
+  if (!ipDecision.allowed) {
+    applyRateLimitHeaders(res, ipDecision);
     return false;
   }
 
-  validTimestamps.push(now);
-  waitlistRateMap.set(key, validTimestamps);
+  if (typeof email === 'string' && email.trim().length > 0) {
+    const emailDecision = await rateLimitStore.consume({
+      scope,
+      subjectKey: buildHashedEmailSubject(email),
+      windowMs,
+      maxRequests,
+      failureMode: 'fail-open',
+    });
+    const effectiveDecision = selectStrictestRateLimitDecision(ipDecision, emailDecision);
+    applyRateLimitHeaders(res, effectiveDecision);
+    if (!emailDecision.allowed) {
+      return false;
+    }
+    return true;
+  }
+
+  applyRateLimitHeaders(res, ipDecision);
   return true;
 }
 
@@ -75,10 +109,8 @@ waitlistRouter.post('/', async (req: Request, res: Response, next: NextFunction)
 
     const validationErrors: Record<string, string[]> = {};
 
-    // 1. Rate Limiting Check
-    const ipKey = req.ip || 'anonymous';
-    const emailKey = typeof email === 'string' ? email.trim().toLowerCase() : ipKey;
-    if (!checkWaitlistRateLimit(ipKey) || !checkWaitlistRateLimit(emailKey)) {
+    // 1. Distributed Rate Limiting Check (hashed IP + hashed email, never raw PII)
+    if (!(await enforceWaitlistRateLimit(req, res, 'public:waitlist', email))) {
       throw new AppError(
         'Too many waitlist submissions received recently. Please wait a few minutes before trying again.',
         429,
@@ -136,7 +168,7 @@ waitlistRouter.post('/', async (req: Request, res: Response, next: NextFunction)
     }
 
     // Pass to Lead Store
-    const { lead, isDuplicate } = leadStore.createOrUpdateLead({
+    const { lead, isDuplicate } = await leadStore.createOrUpdateLead({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       email: email.trim(),
@@ -204,10 +236,9 @@ waitlistRouter.post('/', async (req: Request, res: Response, next: NextFunction)
   }
 });
 
-waitlistRouter.post('/unsubscribe', (req: Request, res: Response, next: NextFunction) => {
+waitlistRouter.post('/unsubscribe', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const ipKey = req.ip || 'anonymous';
-    if (!checkWaitlistRateLimit(`unsubscribe:${ipKey}`)) {
+    if (!(await enforceWaitlistRateLimit(req, res, 'public:waitlist-unsubscribe'))) {
       throw new AppError(
         'Too many unsubscribe requests. Please wait a few minutes and try again.',
         429,
@@ -216,7 +247,7 @@ waitlistRouter.post('/unsubscribe', (req: Request, res: Response, next: NextFunc
     }
 
     const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
-    const result = leadStore.unsubscribeByToken(token);
+    const result = await leadStore.unsubscribeByToken(token);
 
     if (!result.success) {
       throw new AppError('This unsubscribe link is invalid or has expired.', 400, 'INVALID_UNSUBSCRIBE_TOKEN');
@@ -232,15 +263,23 @@ waitlistRouter.post('/unsubscribe', (req: Request, res: Response, next: NextFunc
   }
 });
 
-// Summary metrics route for foundation oversight
-waitlistRouter.get('/stats', (_req: Request, res: Response) => {
-  const stats = leadStore.getAnalyticsSummary();
+// Protected summary metrics route for foundation oversight
+waitlistRouter.get(
+  '/stats',
+  adminAuthMiddleware,
+  requireAdminPermission(Permission.REPORT_VIEW),
+  async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const stats = await leadStore.getAnalyticsSummary();
 
-  res.json({
-    success: true,
-    message: 'Waitlist acquisition summary statistics.',
-    data: stats,
-    timestamp: new Date().toISOString(),
-  });
+    res.json({
+      success: true,
+      message: 'Waitlist acquisition summary statistics.',
+      data: stats,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 

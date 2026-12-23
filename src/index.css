@@ -1,1 +1,406 @@
 @import "tailwindcss";
+
+@custom-variant dark (.dark &);
+
+@theme {
+  --font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-brand-navy: #001B40;
+  --color-brand-royal: #0046AD;
+  --color-brand-royal-hover: #00388A;
+  --color-brand-gold: #FBBF24;
+  --color-brand-canvas: #F8FAFC;
+}
+
+@layer base {
+  :root {
+    --bf-surface-canvas: #f8fafc;
+    --bf-surface-card: #ffffff;
+    --bf-surface-elevated: #f1f5f9;
+    --bf-surface-subtle: #f8fafc;
+    --bf-text-primary: #001b40;
+    --bf-text-secondary: #334155;
+    --bf-text-muted: #64748b;
+    --bf-border-default: #e2e8f0;
+    --bf-border-subtle: #f1f5f9;
+    --bf-focus-ring: #0046ad;
+    --bf-accent-royal: #0046ad;
+    --bf-accent-gold: #d97706;
+    --bf-status-success-bg: #ecfdf5;
+    --bf-status-success-text: #065f46;
+    --bf-status-success-border: #a7f3d0;
+    --bf-status-warning-bg: #fffbeb;
+    --bf-status-warning-text: #92400e;
+    --bf-status-warning-border: #fde68a;
+    --bf-status-danger-bg: #fff1f2;
+    --bf-status-danger-text: #9f1239;
+    --bf-status-danger-border: #fecdd3;
+    --bf-status-info-bg: #eff6ff;
+    --bf-status-info-text: #0046ad;
+    --bf-status-info-border: #bfdbfe;
+    --bf-space-card: 1.25rem;
+    --bf-space-section: 1.25rem;
+    --bf-radius-surface: 1rem;
+    --bf-radius-inner: 0.75rem;
+  }
+
+  @media (min-width: 640px) {
+    :root {
+      --bf-space-card: 1.5rem;
+      --bf-space-section: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    :root {
+      --bf-space-card: 1.75rem;
+      --bf-space-section: 1.75rem;
+    }
+  }
+
+  html.dark {
+    --bf-surface-canvas: #060d1b;
+    --bf-surface-card: #0c172b;
+    --bf-surface-elevated: #12203a;
+    --bf-surface-subtle: #081020;
+    --bf-text-primary: #f1f5f9;
+    --bf-text-secondary: #cbd5e1;
+    --bf-text-muted: #94a3b8;
+    --bf-border-default: #1e2e4d;
+    --bf-border-subtle: #162440;
+    --bf-focus-ring: #60a5fa;
+    --bf-accent-royal: #60a5fa;
+    --bf-accent-gold: #fbbf24;
+    --bf-status-success-bg: rgba(16, 185, 129, 0.14);
+    --bf-status-success-text: #6ee7b7;
+    --bf-status-success-border: rgba(16, 185, 129, 0.32);
+    --bf-status-warning-bg: rgba(245, 158, 11, 0.14);
+    --bf-status-warning-text: #fcd34d;
+    --bf-status-warning-border: rgba(245, 158, 11, 0.35);
+    --bf-status-danger-bg: rgba(244, 63, 94, 0.15);
+    --bf-status-danger-text: #fda4af;
+    --bf-status-danger-border: rgba(244, 63, 94, 0.35);
+    --bf-status-info-bg: rgba(37, 99, 235, 0.16);
+    --bf-status-info-text: #93c5fd;
+    --bf-status-info-border: rgba(59, 130, 246, 0.32);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+}
+
+/* ============================================================================
+ * Beyond Financials - Institutional Midnight Navy Dark Theme Layer
+ *
+ * Specificity architecture:
+ * - Standard light utilities (.bg-white): (0,1,0)
+ * - Automatic dark fallbacks (:where(html.dark) .bg-white): (0,1,0) declared after Tailwind -> overrides light utilities
+ * - Explicit dark:* utilities (.dark .dark\:bg-...): (0,2,0) -> ALWAYS wins over automatic fallbacks
+ * ============================================================================ */
+@layer utilities {
+  :where(html.dark) {
+    --bf-bg-canvas: #060d1b;
+    --bf-bg-surface: #0c172b;
+    --bf-bg-elevated: #12203a;
+    --bf-border: #1e2e4d;
+    --bf-border-subtle: #162440;
+  }
+
+  /* Page Canvas & Neutral Surfaces */
+  :where(html.dark) .bg-\[\#F8FAFC\],
+  :where(html.dark) .bg-\[\#F8FBFF\],
+  :where(html.dark) .bg-slate-50,
+  :where(html.dark) .bg-gray-50 {
+    background-color: #060d1b;
+  }
+
+  :where(html.dark) .bg-slate-50\/70,
+  :where(html.dark) .bg-slate-50\/60,
+  :where(html.dark) .bg-slate-50\/50,
+  :where(html.dark) .bg-gray-50\/70,
+  :where(html.dark) .bg-gray-50\/50 {
+    background-color: rgba(18, 32, 58, 0.72);
+  }
+
+  :where(html.dark) .bg-slate-100,
+  :where(html.dark) .bg-gray-100 {
+    background-color: #12203a;
+  }
+
+  :where(html.dark) .bg-white {
+    background-color: #0c172b;
+  }
+
+  :where(html.dark) .bg-white\/95,
+  :where(html.dark) .bg-white\/90,
+  :where(html.dark) .bg-white\/80 {
+    background-color: rgba(12, 23, 43, 0.94);
+  }
+
+  /* Hover surface states */
+  :where(html.dark) .hover\:bg-slate-50:hover,
+  :where(html.dark) .hover\:bg-slate-50\/70:hover,
+  :where(html.dark) .hover\:bg-gray-50:hover {
+    background-color: rgba(30, 46, 77, 0.55);
+  }
+
+  :where(html.dark) .hover\:bg-slate-100:hover,
+  :where(html.dark) .hover\:bg-gray-100:hover {
+    background-color: rgba(30, 46, 77, 0.85);
+  }
+
+  /* Structural Hairline Borders & Table Dividers */
+  :where(html.dark) .border-slate-100,
+  :where(html.dark) .border-slate-100\/90,
+  :where(html.dark) .border-gray-100 {
+    border-color: #162440;
+  }
+
+  :where(html.dark) .border-slate-200,
+  :where(html.dark) .border-slate-200\/90,
+  :where(html.dark) .border-slate-200\/80,
+  :where(html.dark) .border-slate-200\/70,
+  :where(html.dark) .border-gray-200,
+  :where(html.dark) .border-gray-200\/90,
+  :where(html.dark) .border-gray-200\/80 {
+    border-color: #1e2e4d;
+  }
+
+  :where(html.dark) .border-slate-300,
+  :where(html.dark) .border-slate-300\/90,
+  :where(html.dark) .border-gray-300 {
+    border-color: #2b3f66;
+  }
+
+  :where(html.dark) .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+  :where(html.dark) .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #162440;
+  }
+
+  :where(html.dark) .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+  :where(html.dark) .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #1e2e4d;
+  }
+
+  /* Primary & Secondary Typography (excluding golden/amber CTA buttons) */
+  :where(html.dark) .text-\[\#001B40\]:where(:not(.bg-\[\#FBBF24\]):not(.bg-\[\#FBC934\]):not([class*="from-[#FFD03B]"]):not([class*="bg-amber-4"]):not([class*="bg-yellow-"])),
+  :where(html.dark) .text-\[\#081C3A\]:where(:not(.bg-\[\#FBBF24\]):not(.bg-\[\#FBC934\]):not([class*="from-[#FFD03B]"]):not([class*="bg-amber-4"]):not([class*="bg-yellow-"])),
+  :where(html.dark) .text-\[\#051B44\],
+  :where(html.dark) .text-slate-900,
+  :where(html.dark) .text-gray-900 {
+    color: #f1f5f9;
+  }
+
+  :where(html.dark) .text-\[\#1E293B\],
+  :where(html.dark) .text-slate-800,
+  :where(html.dark) .text-gray-800 {
+    color: #e2e8f0;
+  }
+
+  :where(html.dark) .text-\[\#334155\],
+  :where(html.dark) .text-\[\#2A3B54\],
+  :where(html.dark) .text-slate-700,
+  :where(html.dark) .text-gray-700 {
+    color: #cbd5e1;
+  }
+
+  :where(html.dark) .text-\[\#46566E\],
+  :where(html.dark) .text-slate-600,
+  :where(html.dark) .text-gray-600 {
+    color: #94a3b8;
+  }
+
+  :where(html.dark) .text-slate-500,
+  :where(html.dark) .text-gray-500 {
+    color: #94a3b8;
+  }
+
+  /* Brand Royal Blue Links & Numerals -> Luminous Sky-Royal on Dark */
+  :where(html.dark) .text-\[\#0046AD\],
+  :where(html.dark) .text-\[\#0B4EDB\],
+  :where(html.dark) .text-\[\#0E4CC4\],
+  :where(html.dark) .text-blue-700,
+  :where(html.dark) .text-blue-800 {
+    color: #60a5fa;
+  }
+
+  /* Soft Semantic Tinted Surfaces (Info, Success, Warning, Error) */
+  :where(html.dark) .bg-blue-50,
+  :where(html.dark) .bg-blue-50\/70,
+  :where(html.dark) .bg-blue-50\/60,
+  :where(html.dark) .bg-blue-50\/50,
+  :where(html.dark) .bg-indigo-50 {
+    background-color: rgba(37, 99, 235, 0.14);
+  }
+  :where(html.dark) .border-blue-100,
+  :where(html.dark) .border-blue-200,
+  :where(html.dark) .border-indigo-200 {
+    border-color: rgba(59, 130, 246, 0.32);
+  }
+
+  :where(html.dark) .bg-emerald-50,
+  :where(html.dark) .bg-emerald-50\/70,
+  :where(html.dark) .bg-teal-50 {
+    background-color: rgba(16, 185, 129, 0.13);
+  }
+  :where(html.dark) .border-emerald-200,
+  :where(html.dark) .border-emerald-200\/80 {
+    border-color: rgba(16, 185, 129, 0.32);
+  }
+  :where(html.dark) .text-emerald-700,
+  :where(html.dark) .text-emerald-800,
+  :where(html.dark) .text-emerald-900 {
+    color: #6ee7b7;
+  }
+
+  :where(html.dark) .bg-amber-50,
+  :where(html.dark) .bg-amber-50\/70 {
+    background-color: rgba(245, 158, 11, 0.13);
+  }
+  :where(html.dark) .border-amber-200,
+  :where(html.dark) .border-\[\#FDE68A\] {
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+  :where(html.dark) .text-amber-700,
+  :where(html.dark) .text-amber-800,
+  :where(html.dark) .text-amber-900,
+  :where(html.dark) .text-amber-950,
+  :where(html.dark) .text-\[\#92400E\] {
+    color: #fcd34d;
+  }
+
+  :where(html.dark) .bg-rose-50,
+  :where(html.dark) .bg-red-50 {
+    background-color: rgba(244, 63, 94, 0.14);
+  }
+  :where(html.dark) .border-rose-200,
+  :where(html.dark) .border-rose-300,
+  :where(html.dark) .border-red-200 {
+    border-color: rgba(244, 63, 94, 0.35);
+  }
+  :where(html.dark) .text-rose-700,
+  :where(html.dark) .text-rose-800,
+  :where(html.dark) .text-rose-900,
+  :where(html.dark) .text-red-600,
+  :where(html.dark) .text-red-700 {
+    color: #fda4af;
+  }
+
+  :where(html.dark) .bg-purple-50,
+  :where(html.dark) .bg-cyan-50 {
+    background-color: rgba(139, 92, 246, 0.14);
+  }
+  :where(html.dark) .border-purple-200 {
+    border-color: rgba(167, 139, 250, 0.32);
+  }
+  :where(html.dark) .text-purple-800 {
+    color: #c4b5fd;
+  }
+
+  :where(html.dark) .bg-amber-100 {
+    background-color: rgba(245, 158, 11, 0.22);
+  }
+  :where(html.dark) .bg-blue-100 {
+    background-color: rgba(59, 130, 246, 0.22);
+  }
+  :where(html.dark) .bg-emerald-100 {
+    background-color: rgba(16, 185, 129, 0.22);
+  }
+
+  /* Form controls & native options in dark mode */
+  :where(html.dark input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent)),
+  :where(html.dark textarea),
+  :where(html.dark select) {
+    background-color: #091224;
+    color: #f1f5f9;
+    border-color: #26395c;
+  }
+
+  :where(html.dark input::placeholder),
+  :where(html.dark textarea::placeholder) {
+    color: #64748b;
+  }
+
+  :where(html.dark select option) {
+    background-color: #0c172b;
+    color: #f1f5f9;
+  }
+
+  /* Safe-area bottom inset helper for mobile bottom navigation & sheets */
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .tabular-amount {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ============================================================================
+ * Print Stylesheet for Official Monthly Wallet & Credit Facility Statements
+ * ============================================================================ */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  html.dark,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  aside,
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  .statement-document,
+  .statement-document * {
+    background-color: transparent !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+
+  .statement-document {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+  }
+
+  /* Isolate single-transaction receipt modal when printing */
+  body.bf-printing-receipt * {
+    visibility: hidden !important;
+  }
+
+  body.bf-printing-receipt .bf-receipt-document,
+  body.bf-printing-receipt .bf-receipt-document * {
+    visibility: visible !important;
+  }
+
+  body.bf-printing-receipt .bf-receipt-document {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+  }
+
+  body.bf-printing-receipt .bf-receipt-document .no-print {
+    display: none !important;
+  }
+}

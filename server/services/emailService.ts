@@ -12,6 +12,7 @@ import {
   isSafeFromAddress,
   resolveEmailRuntime,
 } from '../email/config';
+import { isDatabaseConfigured, query } from '../db/pool';
 
 export type EmailDeliveryStatus = 'accepted' | 'failed' | 'unavailable' | 'skipped';
 
@@ -159,7 +160,7 @@ export function maskEmail(email: string): string {
 export function scrubSensitiveText(value: string): string {
   return value
     .replace(/re_[A-Za-z0-9_]+/g, '[redacted]')
-    .replace(/\b(reset|verify|unsub)_[a-f0-9]{8,}\b/gi, '[redacted-token]')
+    .replace(/\b(reset|verify|unsub|sinv)_[a-f0-9]{8,}\b/gi, '[redacted-token]')
     .replace(/([?&]token=)[^&\s]+/gi, '$1[redacted]')
     .slice(0, 300);
 }
@@ -319,19 +320,76 @@ async function deliver(input: SendEmailInput): Promise<EmailDeliveryResult> {
   };
 }
 
+async function lookupPersistedResult(idempotencyKey: string): Promise<EmailDeliveryResult | null> {
+  if (!isDatabaseConfigured()) return null;
+  try {
+    const res = await query<{
+      template: string;
+      status: string;
+      reason: string | null;
+      provider_message_id: string | null;
+      attempts: number;
+    }>(
+      `SELECT template, status, reason, provider_message_id, attempts
+         FROM email_delivery_logs
+        WHERE idempotency_key = $1
+          AND status <> 'skipped'
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [idempotencyKey]
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      template: row.template,
+      status: row.status as EmailDeliveryStatus,
+      reason: (row.reason as EmailDeliveryReason | null) ?? undefined,
+      providerMessageId: row.provider_message_id ?? undefined,
+      attempts: Number(row.attempts || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function persistDeliveryLog(idempotencyKey: string, entry: DeliveryLogEntry): Promise<void> {
+  if (!isDatabaseConfigured()) return;
+  try {
+    await query(
+      `INSERT INTO email_delivery_logs
+         (idempotency_key, template, status, reason, recipient_masked, provider_message_id, attempts, correlation_id, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        idempotencyKey,
+        entry.template,
+        entry.status,
+        entry.reason || null,
+        entry.recipient,
+        entry.providerMessageId || null,
+        entry.attempts,
+        entry.correlationId || null,
+        entry.at,
+      ]
+    );
+  } catch {
+    // Best-effort log persistence; never throw after delivery attempt.
+  }
+}
+
 /**
  * Sends one transactional email.
  * A repeated idempotency key does not send again after a completed attempt.
  * Provider acceptance is not inbox delivery.
  */
 export async function sendEmail(input: SendEmailInput): Promise<EmailDeliveryResult> {
-  const existing = completed.get(input.idempotencyKey);
+  const existing = completed.get(input.idempotencyKey) || (await lookupPersistedResult(input.idempotencyKey));
   if (existing) {
+    completed.set(input.idempotencyKey, existing);
     const duplicate: EmailDeliveryResult =
       existing.status === 'accepted'
         ? { ...existing, status: 'skipped', reason: 'duplicate' }
         : existing;
-    logDelivery({
+    const entry: DeliveryLogEntry = {
       at: new Date().toISOString(),
       template: input.template,
       status: duplicate.status,
@@ -339,7 +397,9 @@ export async function sendEmail(input: SendEmailInput): Promise<EmailDeliveryRes
       recipient: maskEmail(input.to),
       attempts: 0,
       correlationId: input.correlationId,
-    });
+    };
+    logDelivery(entry);
+    await persistDeliveryLog(input.idempotencyKey, entry);
     return duplicate;
   }
 
@@ -347,9 +407,9 @@ export async function sendEmail(input: SendEmailInput): Promise<EmailDeliveryRes
   if (pending) return pending;
 
   const promise = deliver(input)
-    .then((result) => {
+    .then(async (result) => {
       completed.set(input.idempotencyKey, result);
-      logDelivery({
+      const entry: DeliveryLogEntry = {
         at: new Date().toISOString(),
         template: input.template,
         status: result.status,
@@ -358,7 +418,9 @@ export async function sendEmail(input: SendEmailInput): Promise<EmailDeliveryRes
         providerMessageId: result.providerMessageId,
         attempts: result.attempts,
         correlationId: input.correlationId,
-      });
+      };
+      logDelivery(entry);
+      await persistDeliveryLog(input.idempotencyKey, entry);
       return result;
     })
     .finally(() => {

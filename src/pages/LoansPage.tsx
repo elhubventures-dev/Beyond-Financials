@@ -1,9 +1,8 @@
 /**
- * Beyond Financials - Transparent Credit & Financing Page (/services/loans)
- * 
- * HIGH-PRIORITY ACQUISITION PAGE
- * Educates prospective borrowers across salary earners, civil servants, entrepreneurs,
- * and consumers while routing interest into the waitlist.
+ * Beyond Financials - Credit & Loans Page (/services/loans)
+ *
+ * Product page detailing structured credit quote previews, manual underwriting,
+ * 60% DTI affordability guardrails, zero contact scraping, and honest approval disclosures.
  */
 
 import React from 'react';
@@ -17,129 +16,139 @@ import { ServiceHowItWorks } from '../components/services/ServiceHowItWorks';
 import { ServiceFAQ } from '../components/services/ServiceFAQ';
 import { RelatedServices } from '../components/services/RelatedServices';
 import { ServiceWaitlistCTA } from '../components/services/ServiceWaitlistCTA';
-import { Card } from '../components/ui/Card';
-import { Badge } from '../components/ui/Badge';
-import { ShieldCheck, UserCheck, Briefcase, GraduationCap, HeartHandshake, Lock, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Link } from '../router/Router';
+import { useAuth } from '../providers/AuthProvider';
+import {
+  ShieldCheck,
+  UserCheck,
+  Briefcase,
+  GraduationCap,
+  HeartHandshake,
+  Lock,
+  ArrowRight,
+} from 'lucide-react';
 
 interface LoansPageProps {
-  onOpenWaitlist: (interest?: string) => void;
+  onOpenWaitlist?: (interest?: string) => void;
 }
 
 export const LoansPage: React.FC<LoansPageProps> = ({ onOpenWaitlist }) => {
   const service = getServiceBySlug('loans')!;
+  const { isAuthenticated } = useAuth();
 
   const financingCategories = [
     {
-      title: 'Salary Advance & Payroll Financing',
+      title: 'Salary Advance & Payroll Credit',
       audience: 'Salary Earners & Civil Servants',
-      icon: <UserCheck className="w-5 h-5 text-[#0046AD]" />,
+      icon: <UserCheck className="w-5 h-5 text-[#0046AD] dark:text-blue-400" />,
       description:
-        'Bridge temporary cash gaps between paychecks. Verified employees and civil servants can access advance credit aligned with their monthly salary inflow.',
+        'Structured short-to-medium-term financing aligned with verified monthly income, reviewed manually against our 60% debt-to-income affordability cap.',
     },
     {
-      title: 'SME & Business Working Capital',
+      title: 'SME & Working Capital Support',
       audience: 'Entrepreneurs & Merchants',
-      icon: <Briefcase className="w-5 h-5 text-emerald-600" />,
+      icon: <Briefcase className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
       description:
-        'Fund fast-moving inventory purchases, fulfill supplier purchase orders, and scale commercial turnover with tailored business financing facilities.',
+        'Transparent instalment financing intended to help verified business owners bridge inventory cycles and commercial obligations with clear repayment schedules.',
     },
     {
-      title: 'Personal Cash Flow Financing',
-      audience: 'General Consumers & Families',
-      icon: <HeartHandshake className="w-5 h-5 text-indigo-600" />,
+      title: 'Personal & Household Financing',
+      audience: 'Individuals & Families',
+      icon: <HeartHandshake className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />,
       description:
-        'Manage major planned life milestones, home improvements, or annual school fee payments with predictable, transparent instalment structures.',
+        'Plan around rent renewals, essential home expenses, or family milestones with principal, monthly instalment, and total repayment disclosed before you submit.',
     },
     {
-      title: 'Emergency Safety Net Credit',
-      audience: 'Urgent Unplanned Needs',
-      icon: <ShieldCheck className="w-5 h-5 text-rose-600" />,
+      title: 'Urgent Cash-Flow Relief',
+      audience: 'Verified Customers',
+      icon: <ShieldCheck className="w-5 h-5 text-rose-600 dark:text-rose-400" />,
       description:
-        'Handle unexpected medical situations or urgent repairs with rapid evaluation and respectful, confidential service without predatory terms.',
+        'Confidential underwriting for unexpected medical or household obligations — strictly free from phone-book scraping or third-party shaming.',
     },
     {
-      title: 'Education & Skill Development Credit',
-      audience: 'Students & Young Adults',
-      icon: <GraduationCap className="w-5 h-5 text-amber-600" />,
+      title: 'Education & Tuition Financing',
+      audience: 'Students & Families',
+      icon: <GraduationCap className="w-5 h-5 text-amber-600 dark:text-amber-400" />,
       description:
-        'Finance tuition fees, professional certifications, and technical equipment with structured student-friendly repayment arrangements.',
+        'Structured instalment scheduling designed to spread school fees, exam costs, and professional training over manageable monthly milestones.',
     },
     {
-      title: 'Future Specialized Financing',
-      audience: 'Expanding Product Vision',
-      icon: <Lock className="w-5 h-5 text-slate-600" />,
+      title: 'Expanding Specialized Credit',
+      audience: 'Roadmap Scope',
+      icon: <Lock className="w-5 h-5 text-slate-600 dark:text-slate-400" />,
       description:
-        'Specialized agricultural input credit, asset lease financing, and device financing planned for subsequent platform rollout phases.',
+        'Additional specialized credit lines and partner-backed asset financing are being evaluated for subsequent platform phases subject to manual credit governance.',
     },
   ];
 
   return (
-    <div className="bg-[#F8FAFC]">
+    <div className="bg-[#F8FAFC] dark:bg-[#060D1B]">
       <SEOHead
         title={service.metaTitle}
         description={service.metaDescription}
         canonicalPath={service.canonicalPath}
       />
 
-      {/* High-Impact Hero */}
+      {/* Hero Section */}
       <ServiceHero
         service={service}
         onOpenWaitlist={onOpenWaitlist}
-        badgeLabel="High-Priority Credit Acquisition"
+        badgeLabel="Credit & Loans"
       />
 
-      {/* Product Categories Section (Crucial for High-Priority Acquisition) */}
-      <section className="py-20 bg-white border-b border-gray-100">
+      {/* Financing Categories Section */}
+      <section className="py-20 bg-white dark:bg-[#0C172B] border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="max-w-3xl space-y-4">
-            <Badge variant="amber" size="md">
-              Planned Financing Solutions
-            </Badge>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] tracking-tight">
-              Financing Designed for Every Real-World Need
+          <div className="max-w-3xl space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#0046AD] dark:text-blue-400">
+              Credit Categories &amp; Manual Underwriting
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight">
+              Structured Financing With Full Upfront Disclosures
             </h2>
-            <p className="text-base sm:text-lg text-gray-500 leading-relaxed font-normal">
-              Beyond Financials is developing ethical, transparent credit products tailored to the diverse financial realities of salary earners, business owners, students, and families across Nigeria.
+            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+              Every credit application in the Beyond Financials portal previews indicative repayment math up front, enforces a 60% debt-to-income affordability guardrail, and undergoes manual KYC and credit review. Indicative quotes do not constitute approval, and approval is never guaranteed.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {financingCategories.map((cat, idx) => (
-              <Card
+              <div
                 key={idx}
-                variant="default"
-                className="p-6 rounded-2xl border border-gray-200/90 bg-[#F8FAFC] space-y-4 flex flex-col justify-between hover:border-[#0046AD]/40 hover:shadow-md transition-all"
+                className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-[#060D1B] space-y-4 flex flex-col justify-between hover:border-[#0046AD]/40 transition-colors"
               >
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="p-2.5 rounded-xl bg-white border border-gray-200 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-[#0C172B] border border-slate-200 dark:border-slate-800">
                       {cat.icon}
                     </div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-right">
                       {cat.audience}
                     </span>
                   </div>
 
-                  <h3 className="text-lg font-bold font-display text-[#001B40]">
+                  <h3 className="text-lg font-bold font-display text-[#001B40] dark:text-white">
                     {cat.title}
                   </h3>
 
-                  <p className="text-xs sm:text-sm text-gray-500 leading-relaxed font-normal">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {cat.description}
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-gray-200/80 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-amber-700">Coming soon</span>
-                  <button
-                    onClick={() => onOpenWaitlist('personal_loans')}
-                    className="text-xs font-bold text-[#0046AD] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Manual Credit Review
+                  </span>
+                  <Link
+                    to={isAuthenticated ? '/app/loans' : '/register'}
+                    className="text-xs font-bold text-[#0046AD] dark:text-blue-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                   >
-                    <span>Pre-Register</span>
+                    <span>{isAuthenticated ? 'Open Loans' : 'Review in Portal'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  </Link>
                 </div>
-              </Card>
+              </div>
             ))}
           </div>
         </div>
@@ -147,53 +156,53 @@ export const LoansPage: React.FC<LoansPageProps> = ({ onOpenWaitlist }) => {
 
       {/* Narrative Overview */}
       <ServiceOverview
-        title="Dignified, Transparent Credit Without Predatory Traps"
-        subtitle="We believe credit should be a springboard for financial progress—not an endless cycle of anxiety, opaque charges, or privacy invasion."
+        title="Dignified Credit Built on Affordability and Privacy"
+        subtitle="Clear repayment schedules before you apply, a strict 60% debt-to-income cap, manual underwriting review, and zero contact-list scraping."
         category={service.category}
         narrativeParagraphs={[
-          'Access to credit should be understandable. Beyond Financials is preparing loans for salary earners, civil servants, entrepreneurs, business owners, and households.',
-          'We will not publish amounts, rates, or approval times until they are confirmed. Any future offer will show its terms before you accept it. We will not contact your friends or family about your finances.',
+          'Borrowing should never involve hidden charges or intrusive surveillance. Inside the Beyond Financials customer web portal, verified customers can preview indicative loan quotes showing principal, monthly instalments, and total repayment obligation before submitting an application for manual review.',
+          'Every application is assessed manually by our compliance and credit review desk against verified KYC documentation and a 60% debt-to-income affordability guardrail. Indicative quotes are not loan approvals, submitting an application does not guarantee approval, and Beyond Financials strictly prohibits phone-book scraping or contacting your family, friends, or employer about private credit matters.',
         ]}
         keyHighlights={[
-          'Designed for salary earners, civil servants, entrepreneurs, and households',
-          'Terms shown before you accept anything',
-          'No contact with your phone book',
-          'Applications are not open yet',
-          'Joining the interest list is not an approval',
+          'Indicative instalment preview showing principal, tenure, and total repayment before submission (not a loan approval)',
+          'Enforced 60% debt-to-income (DTI) affordability guardrail to protect borrowers',
+          'Manual KYC and credit underwriting — approval is never automated or guaranteed',
+          'Strict anti-harassment commitment: zero phone-book scraping or third-party shaming',
+          'Track approved disbursements and post repayments directly from your NGN wallet',
         ]}
-        ecosystemConnectionText="When lending opens, an approved amount is intended to arrive in your Beyond Financials account so you can use it for the reason you borrowed."
+        ecosystemConnectionText="Approved credit facilities settle onto your Beyond Financials NGN wallet ledger, and repayments reconcile against your active schedule in the same workspace."
       />
 
       {/* Engineered Features Grid */}
       <FeatureGrid
         id="features"
-        badge="What loans will cover"
-        title="Financing with clear terms"
-        subtitle="Loans are coming soon. Rates, amounts, and eligibility are not published."
+        badge="Underwriting & Controls"
+        title="Credit Tools Designed for Transparency"
+        subtitle="Built-in affordability checks, honest schedule previews, and respectful borrower governance."
         features={service.features}
       />
 
       {/* Target Audience Benefits */}
       <ServiceBenefits
-        badge="Audience Breakdown"
-        title="Tailored Solutions for Real Financial Profiles"
-        subtitle="Engineered to serve salary earners, business builders, students, and households."
+        badge="Who It Serves"
+        title="Responsible Financing Across Real Profiles"
+        subtitle="Structured credit workflows built for verified salary earners, entrepreneurs, and households."
         benefits={service.benefits}
       />
 
       {/* How It Works */}
       <ServiceHowItWorks
-        badge="Application Journey"
-        title="How the Lending Workflow Operates"
-        subtitle="A secure, digital process designed for speed, privacy, and transparent underwriting."
+        badge="Application Workflow"
+        title="How Credit Review Operates"
+        subtitle="From KYC verification and upfront quote review to manual underwriting and wallet repayment tracking."
         steps={service.workflow}
       />
 
       {/* Service FAQs */}
       <ServiceFAQ
-        badge="Ethical Standards"
-        title="Financing Frequently Asked Questions"
-        subtitle="Clear answers about eligibility, data privacy, and early access pre-qualification."
+        badge="Ethical Lending Standards"
+        title="Credit & Loans Frequently Asked Questions"
+        subtitle="Clear answers regarding manual underwriting, 60% DTI limits, privacy protection, and repayment schedules."
         faqs={service.faqs}
       />
 
@@ -201,17 +210,17 @@ export const LoansPage: React.FC<LoansPageProps> = ({ onOpenWaitlist }) => {
       <RelatedServices
         currentSlug="loans"
         relatedSlugs={service.relatedServiceSlugs}
-        title="Explore Connected Financial Services"
-        subtitle="See how credit links seamlessly with your digital wallet and savings pools."
+        title="Explore Connected Financial Workspaces"
+        subtitle="See how structured credit connects with your NGN digital wallet and internal ledger savings vaults."
       />
 
-      {/* High-Priority Waitlist CTA */}
+      {/* Portal CTA */}
       <ServiceWaitlistCTA
-        serviceTitle="Beyond Financials Financing"
+        serviceTitle="Beyond Financials Credit & Loans"
         interestCategory="personal_loans"
-        buttonText="Join the Loan Interest List"
-        headline="Join the loan interest list"
-        subheadline="Tell us you want to hear about loans. This is not an application, and it is not an approval."
+        buttonText="Open Portal to Explore Credit"
+        headline="Preview Structured Credit Terms in the Web Portal"
+        subheadline="Create a Beyond Financials account to complete KYC verification and review indicative instalment quotes. All credit requests require manual underwriting and approval is never guaranteed."
         onOpenWaitlist={onOpenWaitlist}
       />
     </div>

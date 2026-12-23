@@ -6,12 +6,16 @@
 
 import { safeAppUrl, getContactInbox, getLeadsInbox, isSafeEmailAddress } from '../email/config';
 import {
+  renderAccountAlertEmail,
   renderContactAcknowledgement,
   renderEmailVerification,
   renderInternalContactNotification,
   renderInternalLeadNotification,
+  renderMonthlyStatementEmail,
   renderPasswordChanged,
   renderPasswordReset,
+  renderStaffInvitation,
+  renderTransactionReceiptEmail,
   renderWaitlistConfirmation,
 } from '../email/templates';
 import { CryptoService } from './cryptoService';
@@ -51,7 +55,7 @@ export async function notifyWaitlistCreated(input: {
 }): Promise<PublicEmailStatus> {
   if (!isSafeEmailAddress(input.email)) return 'failed';
 
-  const unsubscribeToken = leadStore.createUnsubscribeToken(input.leadId);
+  const unsubscribeToken = await leadStore.createUnsubscribeToken(input.leadId);
   const unsubscribeUrl = unsubscribeToken ? safeAppUrl(`/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`) : null;
   const message = renderWaitlistConfirmation({
     firstName: input.firstName,
@@ -206,3 +210,120 @@ export async function notifyPasswordChanged(input: {
   });
   return publicStatus(result);
 }
+
+export async function notifyTransactionReceipt(input: {
+  email: string;
+  firstName: string;
+  heading: string;
+  summary: string;
+  reference: string;
+  amountFormatted: string;
+  directionLabel?: string;
+  counterparty?: string;
+  token?: string;
+  occurredAt: string;
+  actionPath?: string;
+  idempotencyKey: string;
+  correlationId?: string;
+}): Promise<PublicEmailStatus> {
+  if (!isSafeEmailAddress(input.email)) return 'failed';
+  const message = renderTransactionReceiptEmail(input);
+  const result = await safeSend({
+    to: input.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    idempotencyKey: input.idempotencyKey,
+    template: 'transaction-receipt',
+    correlationId: input.correlationId,
+  });
+  return publicStatus(result);
+}
+
+export async function notifyAccountAlert(input: {
+  email: string;
+  firstName: string;
+  heading: string;
+  summary: string;
+  reference?: string;
+  statusLabel: string;
+  occurredAt: string;
+  actionPath?: string;
+  idempotencyKey: string;
+  correlationId?: string;
+}): Promise<PublicEmailStatus> {
+  if (!isSafeEmailAddress(input.email)) return 'failed';
+  const message = renderAccountAlertEmail(input);
+  const result = await safeSend({
+    to: input.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    idempotencyKey: input.idempotencyKey,
+    template: 'account-alert',
+    correlationId: input.correlationId,
+  });
+  return publicStatus(result);
+}
+
+export async function notifyMonthlyStatementSummary(input: {
+  email: string;
+  firstName: string;
+  periodLabel: string;
+  accountNumber: string;
+  openingBalance: string;
+  totalCredits: string;
+  totalDebits: string;
+  closingBalance: string;
+  entryCount: number;
+  verificationHash: string;
+  idempotencyKey: string;
+  correlationId?: string;
+}): Promise<PublicEmailStatus> {
+  if (!isSafeEmailAddress(input.email)) return 'failed';
+  const message = renderMonthlyStatementEmail(input);
+  const result = await safeSend({
+    to: input.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    idempotencyKey: input.idempotencyKey,
+    template: 'monthly-statement-summary',
+    correlationId: input.correlationId,
+  });
+  return publicStatus(result);
+}
+
+export async function notifyStaffInvitation(input: {
+  invitationId: string;
+  email: string;
+  firstName: string;
+  inviterName?: string;
+  roles: string[];
+  token: string;
+  expiresAt: string;
+  correlationId?: string;
+}): Promise<PublicEmailStatus> {
+  const inviteUrl = safeAppUrl(`/staff-invite?token=${encodeURIComponent(input.token)}`);
+  if (!inviteUrl || !isSafeEmailAddress(input.email)) return 'failed';
+
+  const message = renderStaffInvitation({
+    firstName: input.firstName,
+    inviterName: input.inviterName,
+    roles: input.roles,
+    inviteUrl,
+    expiresAt: input.expiresAt,
+  });
+
+  const result = await safeSend({
+    to: input.email,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    idempotencyKey: `staff-invite:${input.invitationId}:${CryptoService.hashToken(input.token).slice(0, 16)}`,
+    template: 'staff-invitation',
+    correlationId: input.correlationId,
+  });
+  return publicStatus(result);
+}
+

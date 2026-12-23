@@ -6,6 +6,7 @@
 
 import React, { useState } from 'react';
 import { Link } from '../router/Router';
+import { apiFetch } from '../utils/apiSession';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 export const UnsubscribePage: React.FC = () => {
@@ -27,7 +28,7 @@ export const UnsubscribePage: React.FC = () => {
     setMessage(null);
 
     try {
-      const response = await fetch('/api/waitlist/unsubscribe', {
+      const response = await apiFetch('/api/waitlist/unsubscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),

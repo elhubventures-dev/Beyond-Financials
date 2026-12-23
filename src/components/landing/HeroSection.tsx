@@ -1,128 +1,167 @@
-import React, { useState } from 'react';
+/**
+ * Beyond Financials - Product-Led Hero Section
+ *
+ * Clear value proposition, single dominant primary CTA, honest operational clarity,
+ * and layered realistic smartphone mockups showcasing the real Beyond Financials app.
+ */
+
+import React from 'react';
+import { ArrowRight, Smartphone } from 'lucide-react';
 import { Link } from '../../router/Router';
-import { ArrowRight, Landmark, PiggyBank, HandCoins, Coins } from 'lucide-react';
+import { useAuth } from '../../providers/AuthProvider';
+import { HeroPhoneShowcase } from './HeroPhoneShowcase';
+import { StoreAvailabilityBadges } from './StoreAvailabilityBadges';
 
-interface HeroSectionProps {
-  onOpenWaitlist: (email?: string) => void;
-}
-
-export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenWaitlist }) => {
-  const [quickEmail, setQuickEmail] = useState('');
-
-  const handleQuickSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onOpenWaitlist(quickEmail.trim() || undefined);
-  };
+export const HeroSection: React.FC = () => {
+  const { isAuthenticated } = useAuth();
 
   return (
-    <section className="relative overflow-hidden bg-[#F8FAFC] text-[#1E293B] pt-12 pb-16 lg:pt-16 lg:pb-20 border-b border-gray-100">
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f080_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f080_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none" />
+    <section className="relative overflow-hidden bg-[#F8FAFC] dark:bg-[#060D1B] text-[#001B40] dark:text-slate-100 transition-colors duration-200">
+      {/* Subtle Architectural Background Accent */}
+      <div
+        aria-hidden="true"
+        className="hidden lg:block absolute inset-y-0 right-0 w-[44%] pointer-events-none bg-gradient-to-l from-[#E8F1FC] via-[#F1F6FD]/60 to-transparent dark:from-[#0C1D3F]/75 dark:via-[#08142C]/40 dark:to-transparent"
+      />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          <div className="lg:col-span-7 flex flex-col gap-6 text-left">
-            <div className="inline-flex items-center px-3.5 py-1 rounded-full bg-blue-50 border border-blue-100 text-[#0046AD] text-xs font-semibold tracking-wider uppercase w-max">
-              Preparing to launch in Nigeria
-            </div>
-
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold font-display leading-[1.1] text-[#001B40] tracking-tight">
-              One platform for your<br />
-              <span className="text-[#0046AD]">financial journey.</span>
-            </h1>
-
-            <p className="text-base sm:text-lg text-gray-500 max-w-lg leading-relaxed font-normal">
-              Beyond Financials is building a connected place for everyday money — accounts, savings, loans, payments, and future wealth services — for people and businesses across Nigeria.
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 sm:pt-16 sm:pb-20 lg:pt-20 lg:pb-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+          {/* Left Column: Brand Proposition & Clear Action */}
+          <div className="lg:col-span-6 space-y-6 sm:space-y-7 text-left">
+            <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-[#0046AD] dark:text-blue-400">
+              Beyond Financials · Web Portal Live · Mobile Apps Coming Soon
             </p>
 
-            <div className="flex flex-col gap-4 max-w-md mt-2">
-              <form onSubmit={handleQuickSubmit} className="flex gap-2 p-1.5 bg-white border border-gray-200 rounded-xl shadow-xs focus-within:border-[#0046AD] focus-within:ring-2 focus-within:ring-[#0046AD]/10 transition-all">
-                <label htmlFor="hero-email" className="sr-only">Email address</label>
-                <input
-                  id="hero-email"
-                  type="email"
-                  placeholder="Enter your email address"
-                  value={quickEmail}
-                  onChange={(e) => setQuickEmail(e.target.value)}
-                  className="flex-grow px-4 outline-none text-sm text-slate-900 placeholder:text-gray-400 bg-transparent min-w-0"
-                />
-                <button
-                  type="submit"
-                  className="bg-[#0046AD] text-white px-5 sm:px-6 py-3 rounded-lg font-bold text-sm whitespace-nowrap hover:bg-[#00388A] active:bg-[#002B6B] transition-colors cursor-pointer"
-                >
-                  Join the Waitlist
-                </button>
-              </form>
+            <h1 className="font-display font-extrabold text-[clamp(2.5rem,4.6vw,4.1rem)] leading-[1.04] tracking-[-0.03em] text-[#001B40] dark:text-white text-balance">
+              One disciplined portal for your{' '}
+              <span className="text-[#0046AD] dark:text-blue-400">everyday money</span>
+              <span className="text-[#FBBF24]">.</span>
+            </h1>
 
-              <div className="flex flex-wrap items-center gap-3 px-1">
+            <p className="text-base sm:text-[1.125rem] text-slate-600 dark:text-slate-300 leading-[1.65] max-w-[34rem] font-normal">
+              Create your Beyond Financials account and access your customer web portal. Some financial services and external integrations are being introduced progressively and may require additional verification or availability confirmation.
+            </p>
+
+            {/* Primary & Secondary CTAs */}
+            <div className="space-y-3.5 pt-1">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+                <Link
+                  to={isAuthenticated ? '/app' : '/register'}
+                  className="px-7 py-4 rounded-xl bg-[#0046AD] hover:bg-[#003688] active:bg-[#002C70] text-white font-bold text-sm sm:text-[15px] tracking-[-0.01em] inline-flex items-center justify-center gap-2.5 transition-colors whitespace-nowrap shadow-[0_12px_28px_-12px_rgba(0,70,173,0.65)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0046AD]"
+                >
+                  <span>{isAuthenticated ? 'Open Customer Portal' : 'Create Account'}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+
+                <a
+                  href="#application-preview"
+                  className="px-6 py-4 rounded-xl bg-white dark:bg-[#0C172B] border border-slate-300 dark:border-slate-700 hover:border-[#0046AD] dark:hover:border-blue-400 hover:bg-slate-50 dark:hover:bg-slate-900/90 text-[#001B40] dark:text-slate-100 hover:text-[#0046AD] dark:hover:text-blue-300 font-semibold text-sm sm:text-[15px] tracking-[-0.01em] inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0046AD]"
+                >
+                  <Smartphone className="w-4 h-4 text-[#0046AD] dark:text-blue-400 shrink-0" />
+                  <span>Preview Mobile App</span>
+                </a>
+              </div>
+
+              {/* Direct Returning-User & Product Directory Links */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-[13px] text-slate-600 dark:text-slate-400">
+                {!isAuthenticated && (
+                  <>
+                    <span>
+                      Already have an account?{' '}
+                      <Link
+                        to="/login"
+                        className="font-semibold text-[#0046AD] dark:text-blue-400 hover:underline underline-offset-4"
+                      >
+                        Sign In
+                      </Link>
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                      ·
+                    </span>
+                  </>
+                )}
                 <Link
                   to="/services"
-                  className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0046AD] hover:underline"
+                  className="font-semibold text-slate-700 dark:text-slate-300 hover:text-[#0046AD] dark:hover:text-blue-400 transition-colors"
                 >
-                  <span>Explore Services</span>
-                  <ArrowRight className="w-4 h-4" />
+                  Explore all products
                 </Link>
-                <span className="text-xs text-gray-500">Services are not live yet. Join to hear when they open.</span>
+              </div>
+            </div>
+
+            {/* Mobile App Store & Google Play Coming Soon Badges */}
+            <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between max-w-lg">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                  Native Mobile Apps
+                </p>
+                <a
+                  href="#mobile-apps"
+                  className="text-[11px] font-semibold text-[#0046AD] dark:text-blue-400 hover:underline underline-offset-4"
+                >
+                  Mobile roadmap
+                </a>
+              </div>
+              <StoreAvailabilityBadges variant="hero" />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400 pt-1">
+                <span>Internal double-entry NGN ledger</span>
+                <span aria-hidden="true">·</span>
+                <span>HttpOnly session &amp; optional passkeys</span>
+                <span aria-hidden="true">·</span>
+                <span>Zero contact scraping</span>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative w-full min-h-[380px] sm:min-h-[420px]">
-            <div className="absolute inset-0 bg-[#0046AD] rounded-3xl overflow-hidden shadow-xl flex flex-col justify-between p-7 sm:p-8 text-white">
-              <div className="absolute -top-10 -right-10 w-48 h-48 bg-[#FBBF24] rounded-full opacity-20 pointer-events-none" />
-              <div className="absolute bottom-10 left-10 w-24 h-24 border-4 border-white/10 rounded-xl rotate-12 pointer-events-none" />
-
-              <div className="relative z-10 border-l-4 border-[#FBBF24] pl-4">
-                <p className="text-xs uppercase tracking-widest text-blue-200 font-semibold">Coming soon</p>
-                <p className="text-2xl font-bold font-display mt-0.5 text-white">Your money, in one place</p>
-              </div>
-
-              <div className="relative z-10 space-y-3.5 my-6">
-                {[
-                  { icon: <Landmark className="w-4 h-4" />, title: 'Digital banking', note: 'Accounts, wallets, and transfers' },
-                  { icon: <PiggyBank className="w-4 h-4" />, title: 'Savings & loans', note: 'Goals, discipline, and fair credit' },
-                  { icon: <HandCoins className="w-4 h-4" />, title: 'Everyday payments', note: 'Airtime, power, and bills' },
-                  { icon: <Coins className="w-4 h-4" />, title: 'Wealth, later', note: 'Investments and digital assets' },
-                ].map((item) => (
-                  <div key={item.title} className="flex items-center gap-4 bg-white/10 p-3.5 rounded-xl backdrop-blur-sm border border-white/15">
-                    <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-[#FBBF24] flex-shrink-0">
-                      {item.icon}
-                    </div>
-                    <div className="text-sm">
-                      <p className="font-bold text-white">{item.title}</p>
-                      <p className="text-blue-100 text-xs opacity-85">{item.note}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="relative z-10 flex items-center justify-between text-xs text-blue-200 pt-3 border-t border-white/15">
-                <span>Nigeria, with an international outlook</span>
-                <span className="text-[#FBBF24] font-semibold">Pre-launch</span>
-              </div>
-            </div>
+          {/* Right Column: Layered Realistic Mobile App Showcase */}
+          <div className="lg:col-span-6 flex items-center justify-center">
+            <HeroPhoneShowcase />
           </div>
         </div>
+      </div>
 
-        <div className="bg-white border border-gray-200/80 rounded-2xl p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 shadow-xs">
-          <div className="lg:border-r lg:border-gray-100 lg:pr-4 space-y-1">
-            <p className="text-[10px] uppercase tracking-widest font-bold text-[#F59E0B] mb-1">Coming soon</p>
-            <p className="text-sm font-bold text-[#001B40]">Digital banking</p>
-            <p className="text-xs text-gray-500 leading-relaxed">Accounts, wallets, transfers, and a clear view of your money.</p>
-          </div>
-          <div className="lg:border-r lg:border-gray-100 lg:pr-4 space-y-1">
-            <p className="text-[10px] uppercase tracking-widest font-bold text-[#F59E0B] mb-1">Coming soon</p>
-            <p className="text-sm font-bold text-[#001B40]">Savings</p>
-            <p className="text-xs text-gray-500 leading-relaxed">Goal savings and flexible tools to build a steadier habit.</p>
-          </div>
-          <div className="lg:border-r lg:border-gray-100 lg:pr-4 space-y-1">
-            <p className="text-[10px] uppercase tracking-widest font-bold text-[#F59E0B] mb-1">Coming soon</p>
-            <p className="text-sm font-bold text-[#001B40]">Loans</p>
-            <p className="text-xs text-gray-500 leading-relaxed">Responsible financing for salary earners, civil servants, and businesses.</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-[10px] uppercase tracking-widest font-bold text-gray-400 mb-1">Planned</p>
-            <p className="text-sm font-bold text-gray-500">Investments & digital assets</p>
-            <p className="text-xs text-gray-400 leading-relaxed">Wealth tools and digital-asset services, when they are ready.</p>
+      {/* Grounded Capabilities Strip (Clean 4-Column Structural Row) */}
+      <div className="bg-[#001B40] text-white border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-6 lg:divide-x lg:divide-white/10">
+            <div className="space-y-1.5 lg:pr-6">
+              <p className="text-xs font-semibold text-[#FBBF24]">01. Digital Wallet</p>
+              <h2 className="text-base font-bold font-display text-white">
+                Internal Double-Entry Ledger
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Track internal NGN wallet balances, P2P transfers, beneficiaries, and manual Treasury payout requests.
+              </p>
+            </div>
+
+            <div className="space-y-1.5 lg:px-6">
+              <p className="text-xs font-semibold text-[#FBBF24]">02. Savings Vaults</p>
+              <h2 className="text-base font-bold font-display text-white">
+                Flexible &amp; Time-Locked Goals
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Separate target funds from daily spending on our internal ledger with zero advertised or guaranteed yields.
+              </p>
+            </div>
+
+            <div className="space-y-1.5 lg:px-6">
+              <p className="text-xs font-semibold text-[#FBBF24]">03. Structured Credit</p>
+              <h2 className="text-base font-bold font-display text-white">
+                Indicative Quotes &amp; Review
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Preview indicative schedules upfront before manual underwriting review—approval is never guaranteed.
+              </p>
+            </div>
+
+            <div className="space-y-1.5 lg:pl-6">
+              <p className="text-xs font-semibold text-[#FBBF24]">04. Mobile Apps</p>
+              <h2 className="text-base font-bold font-display text-white">
+                iOS &amp; Android Coming Soon
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Use the responsive customer web portal today while official App Store and Google Play apps are prepared.
+              </p>
+            </div>
           </div>
         </div>
       </div>

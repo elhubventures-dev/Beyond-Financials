@@ -40,11 +40,25 @@ export enum Permission {
   LOAN_READ_OWN = 'LOAN_READ_OWN',
   LOAN_READ_ALL = 'LOAN_READ_ALL',
   LOAN_REVIEW = 'LOAN_REVIEW',
+  WEALTH_READ_OWN = 'WEALTH_READ_OWN',
+  WEALTH_MANAGE_OWN = 'WEALTH_MANAGE_OWN',
   REPORT_VIEW = 'REPORT_VIEW',
   REPORT_EXPORT = 'REPORT_EXPORT',
   SECURITY_AUDIT_VIEW = 'SECURITY_AUDIT_VIEW',
   SYSTEM_CONFIG_MANAGE = 'SYSTEM_CONFIG_MANAGE',
   ADMIN_MANAGE = 'ADMIN_MANAGE',
+}
+
+export enum AccountType {
+  CUSTOMER = 'CUSTOMER',
+  STAFF = 'STAFF',
+}
+
+export enum StaffInvitationStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  REVOKED = 'REVOKED',
+  EXPIRED = 'EXPIRED',
 }
 
 export interface UserProfile {
@@ -57,6 +71,7 @@ export interface UserProfile {
   countryCode: string;
   timezone: string;
   locale: string;
+  accountType?: AccountType;
   status: UserStatus;
   roles: UserRole[];
   permissions: Permission[];
@@ -69,8 +84,11 @@ export interface UserProfile {
 export interface SessionInfo {
   sessionId: string;
   expiresAt: string;
+  absoluteExpiresAt?: string;
   createdAt: string;
   lastActiveAt: string;
+  lastReauthAt?: string | null;
+  authTransport?: 'cookie' | 'bearer';
   ipAddress?: string;
   userAgent?: string;
   isCurrent?: boolean;
@@ -85,6 +103,86 @@ export interface SecurityEvent {
   userAgent?: string;
   metadata?: Record<string, unknown>;
   createdAt: string;
+}
+
+export interface StaffMemberSummary {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  accountType: AccountType;
+  status: UserStatus;
+  roles: UserRole[];
+  permissions: Permission[];
+  emailVerified: boolean;
+  lastLoginAt: string | null;
+  invitedBy: string | null;
+  invitedAt: string | null;
+  suspendedAt: string | null;
+  suspendedBy: string | null;
+  suspensionReason: string | null;
+  deactivatedAt: string | null;
+  deactivatedBy: string | null;
+  deactivationReason: string | null;
+  activeSessionCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffDirectorySummary {
+  total: number;
+  active: number;
+  suspended: number;
+  deactivated: number;
+  superAdmins: number;
+  pendingInvitations: number;
+}
+
+export interface StaffUserDetail {
+  staff: StaffMemberSummary;
+  sessions: SessionInfo[];
+  recentEvents: SecurityEvent[];
+}
+
+export interface PublicStaffInvitation {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  assignedRoles: UserRole[];
+  status: StaffInvitationStatus;
+  invitedBy: string;
+  acceptedUserId: string | null;
+  acceptedAt: string | null;
+  revokedBy: string | null;
+  revokedAt: string | null;
+  reason: string | null;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffRoleDefinition {
+  role: UserRole;
+  assignable: boolean;
+  permissions: Permission[];
+  restrictionNote?: string;
+}
+
+export interface StaffInvitationPreview {
+  firstName: string;
+  lastName: string;
+  maskedEmail: string;
+  assignedRoles: UserRole[];
+  expiresAt: string;
+}
+
+export interface ReauthSessionResult {
+  reauthenticatedAt: string;
+  validUntil: string;
+  windowSeconds: number;
 }
 
 export interface AuthState {

@@ -1,13 +1,9 @@
 /**
  * Beyond Financials - Service Benefits Component
- * 
- * Segment-specific audience benefits highlighting transparent value across user profiles.
  */
 
 import React from 'react';
 import { ServiceAudienceBenefit } from '../../types/services';
-import { Badge } from '../ui/Badge';
-import { CheckCircle2, Users } from 'lucide-react';
 
 export interface ServiceBenefitsProps {
   badge?: string;
@@ -17,54 +13,59 @@ export interface ServiceBenefitsProps {
 }
 
 export const ServiceBenefits: React.FC<ServiceBenefitsProps> = ({
-  badge = 'Tailored for Every Need',
+  badge = 'Who It Serves',
   title,
   subtitle,
   benefits,
 }) => {
   return (
-    <section className="py-20 bg-white border-b border-gray-100">
+    <section className="py-20 bg-white dark:bg-[#091326] border-b border-slate-200/70 dark:border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        <div className="max-w-3xl space-y-4">
-          <Badge variant="blue" size="md">
+        <div className="max-w-3xl space-y-3">
+          <p className="text-xs font-semibold tracking-wide text-[#0046AD] dark:text-blue-400">
             {badge}
-          </Badge>
-          <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] tracking-tight">
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-extrabold font-display text-[#001B40] dark:text-white tracking-tight text-balance">
             {title}
           </h2>
-          <p className="text-base sm:text-lg text-gray-500 leading-relaxed font-normal">
+          <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
             {subtitle}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {benefits.map((benefit, idx) => (
             <div
               key={idx}
-              className="p-8 rounded-2xl bg-[#F8FAFC] border border-gray-200/90 space-y-6 hover:border-[#0046AD]/30 transition-all flex flex-col justify-between"
+              className="p-7 rounded-2xl bg-[#F8FAFC] dark:bg-[#0C172B] border border-slate-200/90 dark:border-slate-800 space-y-4 flex flex-col justify-between"
             >
-              <div className="space-y-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-[#0046AD] text-xs font-bold uppercase tracking-wider">
-                  <Users className="w-3.5 h-3.5" />
-                  <span>{benefit.audience}</span>
-                </div>
+              <div className="space-y-3">
+                <p className="text-xs font-semibold text-[#0046AD] dark:text-blue-400">
+                  {benefit.audience}
+                </p>
 
-                <h3 className="text-xl font-bold font-display text-[#001B40]">
+                <h3 className="text-xl font-bold font-display text-[#001B40] dark:text-white">
                   {benefit.headline}
                 </h3>
 
-                <p className="text-sm text-gray-500 leading-relaxed font-normal">
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {benefit.description}
                 </p>
 
-                <div className="pt-2 border-t border-gray-200/80 space-y-2.5">
+                <ul className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
                   {benefit.keyPoints.map((point, pIdx) => (
-                    <div key={pIdx} className="flex items-start gap-2.5 text-xs text-slate-700 font-medium">
-                      <CheckCircle2 className="w-4 h-4 text-[#0046AD] flex-shrink-0 mt-0.5" />
+                    <li
+                      key={pIdx}
+                      className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-200"
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[#0046AD] dark:bg-blue-400 mt-2 shrink-0"
+                        aria-hidden="true"
+                      />
                       <span>{point}</span>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             </div>
           ))}

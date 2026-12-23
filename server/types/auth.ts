@@ -17,6 +17,18 @@ export enum UserStatus {
   DEACTIVATED = 'DEACTIVATED',
 }
 
+export enum AccountType {
+  CUSTOMER = 'CUSTOMER',
+  STAFF = 'STAFF',
+}
+
+export enum StaffInvitationStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  REVOKED = 'REVOKED',
+  EXPIRED = 'EXPIRED',
+}
+
 export enum UserRole {
   CUSTOMER = 'CUSTOMER',
   MERCHANT = 'MERCHANT',
@@ -55,6 +67,10 @@ export enum Permission {
   LOAN_READ_ALL = 'LOAN_READ_ALL',
   LOAN_REVIEW = 'LOAN_REVIEW',
 
+  // Wealth & Portfolio Management
+  WEALTH_READ_OWN = 'WEALTH_READ_OWN',
+  WEALTH_MANAGE_OWN = 'WEALTH_MANAGE_OWN',
+
   // Reporting & Analytics
   REPORT_VIEW = 'REPORT_VIEW',
   REPORT_EXPORT = 'REPORT_EXPORT',
@@ -82,7 +98,25 @@ export type SecurityEventType =
   | 'SESSION_REVOKED'
   | 'SESSION_EXPIRED'
   | 'PROFILE_UPDATED'
-  | 'SECURITY_SETTINGS_UPDATED';
+  | 'SECURITY_SETTINGS_UPDATED'
+  | 'WEBAUTHN_CREDENTIAL_REGISTERED'
+  | 'WEBAUTHN_CREDENTIAL_REVOKED'
+  | 'WEBAUTHN_LOGIN_SUCCESS'
+  | 'WEBAUTHN_LOGIN_FAILURE'
+  | 'ADMIN_ACCESS_DENIED'
+  | 'REAUTH_SUCCESS'
+  | 'REAUTH_FAILURE'
+  | 'ADMIN_BREAK_GLASS_USED'
+  | 'ADMIN_BREAK_GLASS_DENIED'
+  | 'STAFF_INVITATION_CREATED'
+  | 'STAFF_INVITATION_RESENT'
+  | 'STAFF_INVITATION_REVOKED'
+  | 'STAFF_INVITATION_ACCEPTED'
+  | 'STAFF_ROLES_UPDATED'
+  | 'STAFF_SUSPENDED'
+  | 'STAFF_REACTIVATED'
+  | 'STAFF_DEACTIVATED'
+  | 'STAFF_SESSIONS_REVOKED';
 
 /**
  * Core User Entity (Server-side model)
@@ -98,6 +132,7 @@ export interface UserEntity {
   timezone: string; // e.g. 'Africa/Lagos'
   locale: string; // e.g. 'en'
   passwordHash: string; // scrypt/pbkdf2 salted hash
+  accountType: AccountType;
   status: UserStatus;
   roles: UserRole[];
   permissions: Permission[];
@@ -111,6 +146,14 @@ export interface UserEntity {
   lastPasswordChangeAt: string | null;
   termsAcceptedAt: string;
   termsVersion: string;
+  invitedBy?: string | null;
+  invitedAt?: string | null;
+  suspendedAt?: string | null;
+  suspendedBy?: string | null;
+  suspensionReason?: string | null;
+  deactivatedAt?: string | null;
+  deactivatedBy?: string | null;
+  deactivationReason?: string | null;
   
   // Timestamps
   createdAt: string;
@@ -130,6 +173,7 @@ export interface UserProfile {
   countryCode: string;
   timezone: string;
   locale: string;
+  accountType: AccountType;
   status: UserStatus;
   roles: UserRole[];
   permissions: Permission[];
@@ -139,31 +183,134 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export type AuthTransport = 'cookie' | 'bearer';
+
 /**
- * Authenticated Session Entity
+ * Authenticated Session Entity (stores SHA-256 tokenHash ONLY — never raw session token)
  */
 export interface UserSession {
-  id: string; // session token 'sess_...'
+  id: string; // Non-secret public session identifier ('sid_...')
   userId: string;
+  tokenHash: string; // SHA-256 hex digest of raw session secret
+  csrfToken: string; // Per-session synchronizer CSRF token (never usable as session auth)
+  authTransport: AuthTransport;
   ipAddress?: string;
   userAgent?: string;
   createdAt: string;
   lastActiveAt: string;
+  lastReauthAt: string | null;
   expiresAt: string;
+  absoluteExpiresAt: string;
   isRevoked: boolean;
 }
 
+export type SessionValidationFailureReason =
+  | 'INVALID_SESSION'
+  | 'ACCOUNT_SUSPENDED'
+  | 'ACCOUNT_DEACTIVATED'
+  | 'ACCOUNT_PENDING_VERIFICATION';
+
+export type SessionValidationResult =
+  | { valid: true; user: UserEntity; session: UserSession }
+  | {
+      valid: false;
+      reason: SessionValidationFailureReason;
+      user?: UserEntity;
+      session?: UserSession;
+    };
+
+export interface StaffInvitationEntity {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  assignedRoles: UserRole[];
+  tokenHash: string;
+  status: StaffInvitationStatus;
+  invitedBy: string;
+  acceptedUserId: string | null;
+  acceptedAt: string | null;
+  revokedBy: string | null;
+  revokedAt: string | null;
+  reason: string | null;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /**
- * Public Session Info (returned to client)
+ * Client-safe Staff Invitation view (NEVER exposes tokenHash or raw invitation secret).
+ */
+export interface PublicStaffInvitation {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  assignedRoles: UserRole[];
+  status: StaffInvitationStatus;
+  invitedBy: string;
+  acceptedUserId: string | null;
+  acceptedAt: string | null;
+  revokedBy: string | null;
+  revokedAt: string | null;
+  reason: string | null;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Client-safe Staff Directory member view (NEVER exposes passwordHash or internal tokens).
+ */
+export interface StaffMemberSummary {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  accountType: AccountType;
+  status: UserStatus;
+  roles: UserRole[];
+  permissions: Permission[];
+  emailVerified: boolean;
+  lastLoginAt: string | null;
+  invitedBy: string | null;
+  invitedAt: string | null;
+  suspendedAt: string | null;
+  suspendedBy: string | null;
+  suspensionReason: string | null;
+  deactivatedAt: string | null;
+  deactivatedBy: string | null;
+  deactivationReason: string | null;
+  activeSessionCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Returned strictly once on session creation / rotation so the route layer can
+ * emit the secret exclusively in an HttpOnly cookie (browser) or Bearer payload (non-browser API).
+ */
+export interface IssuedSession {
+  session: UserSession;
+  rawToken: string;
+}
+
+/**
+ * Public Session Info (returned to client — never contains raw cookie tokens)
  */
 export interface SessionInfo {
   sessionId: string;
   expiresAt: string;
+  absoluteExpiresAt?: string;
   createdAt: string;
   lastActiveAt: string;
   ipAddress?: string;
   userAgent?: string;
   isCurrent?: boolean;
+  authTransport?: AuthTransport;
 }
 
 /**

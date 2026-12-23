@@ -1,16 +1,16 @@
-import React from 'react';
+import React, { useId } from 'react';
 
-interface SelectOption {
+export interface SelectOption {
   value: string;
   label: string;
 }
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
-  label: string;
-  options: SelectOption[];
+  label?: string;
+  options?: SelectOption[];
   error?: string;
   helperText?: string;
-  id: string;
+  id?: string;
   required?: boolean;
 }
 
@@ -22,41 +22,52 @@ export const Select: React.FC<SelectProps> = ({
   id,
   required = false,
   className = '',
+  children,
   ...props
 }) => {
+  const generatedId = useId();
+  const selectId = id || generatedId;
+
   return (
     <div className="flex flex-col gap-1.5 w-full text-left">
-      <label htmlFor={id} className="text-sm font-semibold text-slate-800 flex items-center justify-between">
-        <span>
-          {label}
-          {required && <span className="text-amber-600 ml-1 font-bold">*</span>}
-        </span>
-      </label>
+      {label && (
+        <label
+          htmlFor={selectId}
+          className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center justify-between"
+        >
+          <span>
+            {label}
+            {required && <span className="text-amber-600 dark:text-amber-400 ml-1 font-bold">*</span>}
+          </span>
+        </label>
+      )}
       <select
-        id={id}
+        id={selectId}
         required={required}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : helperText ? `${id}-helper` : undefined}
-        className={`w-full px-4 py-2.5 text-sm bg-white text-slate-900 border rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 ${
+        aria-describedby={error ? `${selectId}-error` : helperText ? `${selectId}-helper` : undefined}
+        className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white dark:bg-[#091224] text-slate-900 dark:text-slate-100 border rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 dark:focus:ring-offset-[#0C172B] disabled:opacity-60 disabled:cursor-not-allowed ${
           error
-            ? 'border-rose-500 focus:ring-rose-500'
-            : 'border-slate-300 focus:border-blue-700 focus:ring-blue-600'
+            ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/40'
+            : 'border-slate-300 dark:border-slate-700 focus:border-[#0046AD] dark:focus:border-blue-400 focus:ring-[#0046AD]/30'
         } ${className}`}
         {...props}
       >
-        {options.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
+        {options
+          ? options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))
+          : children}
       </select>
       {error && (
-        <p id={`${id}-error`} className="text-xs text-rose-600 font-medium">
+        <p id={`${selectId}-error`} role="alert" className="text-xs text-rose-600 dark:text-rose-400 font-medium">
           {error}
         </p>
       )}
       {!error && helperText && (
-        <p id={`${id}-helper`} className="text-xs text-slate-500">
+        <p id={`${selectId}-helper`} className="text-xs text-slate-500 dark:text-slate-400">
           {helperText}
         </p>
       )}
