@@ -17,7 +17,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpFromLine,
-  CheckCircle2,
   HelpCircle,
   Lock,
   RefreshCw,
@@ -33,6 +32,7 @@ import { Badge } from '../../ui/Badge';
 import { Input } from '../../ui/Input';
 import { AlertBanner } from '../../ui/AlertBanner';
 import { ReceiptImageActions } from '../ReceiptImageActions';
+import { AnimatedSuccessCheckmark, ConfettiBurst } from '../SuccessCelebration';
 import { buildVaultMoveReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   SavingsOperationOutcome,
@@ -590,10 +590,9 @@ export const VaultMoveFlowModal: React.FC<VaultMoveFlowModalProps> = ({
             <div className="text-center space-y-2.5 py-2">
               {result.outcome === 'SUCCESS' && (
                 <>
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
-                  </div>
-                  <Badge variant="emerald" size="sm" dot>
+                  <ConfettiBurst key={result.reference || 'vault-success'} active />
+                  <AnimatedSuccessCheckmark size="md" className="mb-1" />
+                  <Badge variant="emerald" size="sm">
                     Posted to Ledger
                   </Badge>
                   <div className="text-2xl font-black font-mono tabular-nums text-[#001B40] dark:text-white">

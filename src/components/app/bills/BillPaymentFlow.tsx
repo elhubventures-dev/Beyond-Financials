@@ -41,6 +41,7 @@ import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Input';
 import { AlertBanner } from '../../ui/AlertBanner';
 import { ReceiptImageActions } from '../ReceiptImageActions';
+import { AnimatedSuccessCheckmark, ConfettiBurst } from '../SuccessCelebration';
 import { buildBillReceiptPayload } from '../../../utils/receiptImageGenerator';
 import { apiFetch } from '../../../utils/apiSession';
 import { formatKoboToNgn } from '../../../types/ledger';
@@ -1045,10 +1046,9 @@ export const BillPaymentFlow: React.FC<BillPaymentFlowProps> = ({
         <div className="space-y-5">
           {outcomeStatus === 'SUCCESS' && outcomeBill && (
             <>
+              <ConfettiBurst key={outcomeBill.reference || 'bill-success'} active />
               <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/25 p-5 text-center">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto mb-3">
-                  <CheckCircle2 className="w-6 h-6" />
-                </div>
+                <AnimatedSuccessCheckmark size="md" className="mb-3" />
                 <div className="inline-flex flex-wrap items-center justify-center gap-2 mb-1.5">
                   <Badge variant="success" dot>
                     Ledger Settlement Completed

@@ -339,6 +339,123 @@
 }
 
 /* ============================================================================
+ * Celebratory Transaction Confirmation Checkmark Spring & Stroke Animations
+ * ============================================================================ */
+@keyframes bfCheckSpringPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  72% {
+    transform: scale(0.95);
+  }
+  88% {
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bfCheckCircleDraw {
+  0% {
+    stroke-dashoffset: 140;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes bfCheckPathDraw {
+  0% {
+    stroke-dashoffset: 42;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes bfCheckRipple {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.78);
+  }
+}
+
+@keyframes bfCheckBurst {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) rotate(-12deg);
+  }
+  35% {
+    opacity: 0.95;
+    transform: scale(1.08) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.26) rotate(8deg);
+  }
+}
+
+.bf-check-spring {
+  animation: bfCheckSpringPop 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.bf-check-circle-stroke {
+  stroke-dasharray: 140;
+  stroke-dashoffset: 0;
+  animation: bfCheckCircleDraw 480ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.bf-check-path-stroke {
+  stroke-dasharray: 42;
+  stroke-dashoffset: 0;
+  animation: bfCheckPathDraw 380ms cubic-bezier(0.22, 1, 0.36, 1) 210ms both;
+}
+
+.bf-check-ripple {
+  animation: bfCheckRipple 920ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  will-change: transform, opacity;
+}
+
+.bf-check-ripple-delayed {
+  animation: bfCheckRipple 1050ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+  will-change: transform, opacity;
+}
+
+.bf-check-burst {
+  animation: bfCheckBurst 760ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bf-check-spring,
+  .bf-check-circle-stroke,
+  .bf-check-path-stroke,
+  .bf-check-ripple,
+  .bf-check-ripple-delayed,
+  .bf-check-burst {
+    animation: none !important;
+  }
+
+  .bf-check-ripple,
+  .bf-check-ripple-delayed,
+  .bf-check-burst {
+    opacity: 0 !important;
+  }
+}
+
+/* ============================================================================
  * Print Stylesheet for Official Monthly Wallet & Credit Facility Statements
  * ============================================================================ */
 @media print {

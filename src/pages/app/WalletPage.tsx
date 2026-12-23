@@ -367,7 +367,7 @@ export const WalletPage: React.FC = () => {
           subtitle="Send instant zero-fee transfers to Beyond Financials wallets, manage saved recipients, and inspect immutable ledger receipts."
           actions={
             wallet ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="hidden lg:flex flex-wrap items-center gap-2">
                 <Link
                   to="/app/payouts"
                   className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0C172B] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-[#001B40] dark:text-slate-100 transition-colors"
@@ -477,17 +477,41 @@ export const WalletPage: React.FC = () => {
             </div>
           </Card>
         ) : (
-          /* Active Wallet Workspace */
-          <>
-            {/* Standardized 4-Card Wallet KPI Strip */}
-            <WalletWorkspaceKpiGrid
-              overview={overview}
-              statementCount={allEntries.length}
-              dailyUsedPct={dailyUsedPct}
-            />
+          /* Active Wallet Workspace — Mobile: Available Balance -> Transfer Workspace -> Secondary Metrics; Desktop: 4-Card KPI Strip -> Account Bar -> Workspace */
+          <div className="flex flex-col gap-6">
+            {/* Desktop Standardized 4-Card Wallet KPI Strip */}
+            <div className="hidden lg:block lg:order-1">
+              <WalletWorkspaceKpiGrid
+                overview={overview}
+                statementCount={allEntries.length}
+                dailyUsedPct={dailyUsedPct}
+              />
+            </div>
+
+            {/* Mobile Primary Balance Hero (Top of Page) */}
+            <div className="lg:hidden order-1">
+              <StatCard
+                tone="brand"
+                label="Available NGN Balance"
+                value={formatKoboToNgn(overview.availableBalanceKobo)}
+                badge={
+                  <Badge variant={wallet.status === 'ACTIVE' ? 'emerald' : 'danger'} size="sm">
+                    {wallet.status}
+                  </Badge>
+                }
+                icon={<Wallet />}
+                subtext={
+                  wallet.holdKobo > 0
+                    ? `On hold: ${formatKoboToNgn(wallet.holdKobo)} · Ledger: ${formatKoboToNgn(
+                        wallet.balanceKobo
+                      )}`
+                    : 'Instant ₦0.00 fee internal transfers'
+                }
+              />
+            </div>
 
             {/* Compact Internal Account Number & Daily Limit Utilization Bar */}
-            <Card padding="sm" className="px-4 sm:px-5 py-3.5">
+            <Card padding="sm" className="order-4 lg:order-2 px-4 sm:px-5 py-3.5">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3 min-w-0">
                   <div className="min-w-0">
@@ -550,7 +574,46 @@ export const WalletPage: React.FC = () => {
               </div>
             </Card>
 
-            {/* Phase 3A Primary Workspace Tabs: Send Money | Beneficiaries | Transactions */}
+            {/* Mobile Secondary Wallet Metrics (Below Transfer Workspace) */}
+            <div className="lg:hidden order-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <StatCard
+                tone="default"
+                label="Daily Limit Remaining"
+                value={formatKoboToNgn(overview.dailyOutgoingRemainingKobo)}
+                badge={
+                  <Badge variant="blue" size="sm">
+                    {formatTierShort(overview.kycTier)}
+                  </Badge>
+                }
+                icon={<ShieldCheck />}
+                subtext={`Used ${formatKoboToNgn(overview.dailyOutgoingUsedKobo)} of ${formatNgnAmount(
+                  overview.kycLimits.dailyTransactionLimitNgn
+                )} (${dailyUsedPct}%)`}
+              />
+
+              <StatCard
+                tone="default"
+                label="Single Transfer Limit"
+                value={formatNgnAmount(overview.kycLimits.singleTransactionLimitNgn)}
+                icon={<Send />}
+                subtext={
+                  overview.kycLimits.maxWalletBalanceNgn !== null
+                    ? `Max balance cap: ${formatNgnAmount(overview.kycLimits.maxWalletBalanceNgn)}`
+                    : 'No maximum wallet balance cap'
+                }
+              />
+
+              <StatCard
+                tone="default"
+                label="Saved Beneficiaries"
+                value={String(overview.beneficiaries.length)}
+                icon={<Users />}
+                subtext={`${allEntries.length} ledger ${allEntries.length === 1 ? 'entry' : 'entries'} on statement`}
+              />
+            </div>
+
+            {/* Phase 3A Primary Workspace Tabs & Active Panel */}
+            <div className="order-2 lg:order-3 space-y-6">
             <div
               role="tablist"
               aria-label="Wallet workspace sections"
@@ -867,7 +930,8 @@ export const WalletPage: React.FC = () => {
                 )}
               </Card>
             )}
-          </>
+            </div>
+          </div>
         )}
       </div>
 

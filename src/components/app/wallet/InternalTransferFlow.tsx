@@ -17,7 +17,6 @@ import {
   ArrowRight,
   Building2,
   Check,
-  CheckCircle2,
   HelpCircle,
   Loader2,
   Lock,
@@ -49,6 +48,7 @@ import { AlertBanner } from '../../ui/AlertBanner';
 import { UserAvatar } from '../../ui/UserAvatar';
 import { TransactionAuthModal, TransactionAuthProof } from '../TransactionAuthModal';
 import { ReceiptImageActions } from '../ReceiptImageActions';
+import { AnimatedSuccessCheckmark, ConfettiBurst } from '../SuccessCelebration';
 import { buildWalletReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   INTERNAL_P2P_FEE_KOBO,
@@ -196,6 +196,14 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
   const currentStepIndex = useMemo(() => {
     if (step === 'result') return STEP_ORDER.length;
     return STEP_ORDER.findIndex((s) => s.id === step);
+  }, [step]);
+
+  const resultCardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (step === 'result') {
+      resultCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }, [step]);
 
   const resetTransferIntent = () => {
@@ -1229,15 +1237,15 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
 
           {/* STEP 5: AUTHORITATIVE RESULT */}
           {step === 'result' && result && (
+            <div ref={resultCardRef} className="scroll-mt-20">
             <Card padding="lg" className="space-y-6">
               {/* Result Hero */}
               <div className="text-center space-y-3 py-2">
                 {result.status === 'SUCCESS' && (
                   <>
-                    <div className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                      <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
-                    </div>
-                    <Badge variant="emerald" size="md" dot>
+                    <ConfettiBurst key={result.reference || result.transactionId || 'p2p-success'} active />
+                    <AnimatedSuccessCheckmark size="lg" className="mb-1" />
+                    <Badge variant="emerald" size="md">
                       Transfer Settled
                     </Badge>
                     <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#001B40] dark:text-white">
@@ -1424,6 +1432,7 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                 </Button>
               </div>
             </Card>
+            </div>
           )}
         </div>
 

@@ -18,7 +18,6 @@ import {
   ArrowRight,
   Building2,
   Check,
-  CheckCircle2,
   Clock,
   Eye,
   EyeOff,
@@ -46,6 +45,7 @@ import { Select } from '../../ui/Select';
 import { AlertBanner } from '../../ui/AlertBanner';
 import { TransactionAuthModal, TransactionAuthProof } from '../TransactionAuthModal';
 import { ReceiptImageActions } from '../ReceiptImageActions';
+import { AnimatedSuccessCheckmark, ConfettiBurst } from '../SuccessCelebration';
 import { buildPayoutReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   PayoutStep,
@@ -1016,10 +1016,9 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
 
                 {submissionResult.outcome === 'SETTLED' && (
                   <>
-                    <div className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                      <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
-                    </div>
-                    <Badge variant="emerald" size="md" dot>
+                    <ConfettiBurst key={submissionResult.payout?.reference || 'payout-settled'} active />
+                    <AnimatedSuccessCheckmark size="lg" className="mb-1" />
+                    <Badge variant="emerald" size="md">
                       Settled &amp; Confirmed
                     </Badge>
                     <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#001B40] dark:text-white">

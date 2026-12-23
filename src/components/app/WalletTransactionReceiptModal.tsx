@@ -11,7 +11,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Check,
-  CheckCircle2,
   ClipboardCheck,
   Copy,
   Printer,
@@ -21,6 +20,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../ui/BrandLogo';
 import { ReceiptImageActions } from './ReceiptImageActions';
+import { AnimatedSuccessCheckmark } from './SuccessCelebration';
 import {
   CustomerStatementEntry,
   formatKoboToNgn,
@@ -167,19 +167,13 @@ export const WalletTransactionReceiptModal: React.FC<WalletTransactionReceiptMod
         {/* Hero Settlement Summary Band */}
         <div className="px-6 py-6 text-center bg-slate-50/90 dark:bg-[#081020]/80">
           <div className="flex flex-col items-center gap-2">
-            <div
-              className={`w-11 h-11 rounded-full flex items-center justify-center border ${
-                isReversed
-                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400'
-                  : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400'
-              }`}
-            >
-              {isReversed ? (
+            {isReversed ? (
+              <div className="w-11 h-11 rounded-full flex items-center justify-center border bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400">
                 <RotateCcw className="w-5 h-5" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-              )}
-            </div>
+              </div>
+            ) : (
+              <AnimatedSuccessCheckmark size="sm" />
+            )}
 
             <span
               className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
