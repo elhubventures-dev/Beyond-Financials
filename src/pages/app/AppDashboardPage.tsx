@@ -447,46 +447,54 @@ export const AppDashboardPage: React.FC = () => {
         />
 
         {/* ============================================================ */}
-        {/* FINANCIAL OVERVIEW CARDS (Savings, Active Loan, Wealth)      */}
+        {/* LOWER DASHBOARD SECTIONS                                     */}
+        {/* Desktop (md+): Financial Overview -> Cash Flow -> Recent Tx  */}
+        {/* Mobile (<md):  Recent Tx (latest 2) -> Cash Flow ->          */}
+        {/*                Financial Overview -> Wealth Overview         */}
         {/* ============================================================ */}
-        <DashboardSummaryCards
-          savings={savingsSummary}
-          loans={loanSummary}
-          wealth={wealthSummary}
-          isLoadingOverview={isOverviewLoading}
-          isLoadingAnalytics={isAnalyticsLoading}
-          balancesHidden={balancesHidden}
-        />
+        <div className="flex flex-col gap-6 md:gap-7">
+          {/* FINANCIAL OVERVIEW CARDS (Savings, Active Loan, Wealth) */}
+          <div className="order-3 md:order-1 min-w-0">
+            <DashboardSummaryCards
+              savings={savingsSummary}
+              loans={loanSummary}
+              wealth={wealthSummary}
+              isLoadingOverview={isOverviewLoading}
+              isLoadingAnalytics={isAnalyticsLoading}
+              balancesHidden={balancesHidden}
+            />
+          </div>
 
-        {/* ============================================================ */}
-        {/* FINANCIAL ANALYTICS (Monthly Inflows vs Outflows Chart)      */}
-        {/* ============================================================ */}
-        <DashboardAnalyticsSection
-          analytics={analytics}
-          cashFlow={cashFlowSummary}
-          range={analyticsRange}
-          onRangeChange={setAnalyticsRange}
-          isLoading={isAnalyticsLoading}
-          isRefreshing={isAnalyticsRefreshing}
-          errorMessage={analyticsError}
-          onRetry={() => loadAnalytics(analyticsRange, false)}
-          balancesHidden={balancesHidden}
-          onOpenAddMoney={() => setIsDepositModalOpen(true)}
-        />
+          {/* FINANCIAL ANALYTICS (Monthly Inflows vs Outflows Chart) */}
+          <div className="order-2 md:order-2 min-w-0">
+            <DashboardAnalyticsSection
+              analytics={analytics}
+              cashFlow={cashFlowSummary}
+              range={analyticsRange}
+              onRangeChange={setAnalyticsRange}
+              isLoading={isAnalyticsLoading}
+              isRefreshing={isAnalyticsRefreshing}
+              errorMessage={analyticsError}
+              onRetry={() => loadAnalytics(analyticsRange, false)}
+              balancesHidden={balancesHidden}
+              onOpenAddMoney={() => setIsDepositModalOpen(true)}
+            />
+          </div>
 
-        {/* ============================================================ */}
-        {/* RECENT TRANSACTIONS (Desktop Table + Mobile List)            */}
-        {/* ============================================================ */}
-        <DashboardRecentTransactions
-          entries={walletOverview?.recentEntries ?? []}
-          hasActiveWallet={Boolean(walletOverview?.wallet)}
-          isLoading={isOverviewLoading}
-          errorMessage={!walletOverview && overviewError ? overviewError : null}
-          balancesHidden={balancesHidden}
-          onRetry={loadCoreOverview}
-          onSelectEntry={setSelectedReceiptEntry}
-          onOpenAddMoney={() => setIsDepositModalOpen(true)}
-        />
+          {/* RECENT TRANSACTIONS (Desktop Table + Mobile Latest 2 List) */}
+          <div className="order-1 md:order-3 min-w-0">
+            <DashboardRecentTransactions
+              entries={walletOverview?.recentEntries ?? []}
+              hasActiveWallet={Boolean(walletOverview?.wallet)}
+              isLoading={isOverviewLoading}
+              errorMessage={!walletOverview && overviewError ? overviewError : null}
+              balancesHidden={balancesHidden}
+              onRetry={loadCoreOverview}
+              onSelectEntry={setSelectedReceiptEntry}
+              onOpenAddMoney={() => setIsDepositModalOpen(true)}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Existing Quick Deposit Flow */}

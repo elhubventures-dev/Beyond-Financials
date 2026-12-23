@@ -57,6 +57,7 @@ export const DashboardRecentTransactions: React.FC<DashboardRecentTransactionsPr
   onOpenAddMoney,
 }) => {
   const visibleEntries = entries.slice(0, 6);
+  const mobileVisibleEntries = entries.slice(0, 2);
 
   return (
     <section aria-label="Recent transactions">
@@ -240,9 +241,9 @@ export const DashboardRecentTransactions: React.FC<DashboardRecentTransactionsPr
               </table>
             </div>
 
-            {/* MOBILE DEDICATED TRANSACTION LIST (<md) */}
+            {/* MOBILE DEDICATED TRANSACTION LIST (<md) — Latest 2 only */}
             <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
-              {visibleEntries.map((entry) => {
+              {mobileVisibleEntries.map((entry) => {
                 const isCredit = entry.direction === 'CREDIT';
                 const statusMeta = getTransactionStatusMeta(entry.status);
                 const typeLabel = formatTransactionTypeLabel(entry.transactionType);
