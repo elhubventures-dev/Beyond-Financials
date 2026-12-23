@@ -101,6 +101,7 @@ export interface Beneficiary {
   accountName: string;
   bankName: string;
   targetAccountId: string;
+  avatarUrl?: string | null;
   createdAt: string;
 }
 

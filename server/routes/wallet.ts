@@ -28,14 +28,68 @@ import { transactionAuthService } from '../services/transactionAuthService';
 
 export const walletRouter = Router();
 
-function walletRateLimiter(bucket: 'transfer' | 'lookup', maxProd: number) {
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function buildRecipientAvatarUrl(accountNumber: string, avatarUpdatedAt?: string | null): string | null {
+  if (!avatarUpdatedAt || !/^\d{10}$/.test(accountNumber)) return null;
+  return `/api/wallet/recipient-avatar/${accountNumber}?v=${encodeURIComponent(avatarUpdatedAt)}`;
+}
+
+async function enrichBeneficiariesWithAvatars<
+  T extends { accountNumber: string; bankName?: string }
+>(beneficiaries: T[]): Promise<Array<T & { avatarUrl?: string | null }>> {
+  if (!beneficiaries.length) return beneficiaries;
+
+  const uniqueInternalNumbers = Array.from(
+    new Set(
+      beneficiaries
+        .filter(
+          (b) =>
+            (!b.bankName || b.bankName.toLowerCase() === 'beyond financials') &&
+            /^\d{10}$/.test(b.accountNumber)
+        )
+        .map((b) => b.accountNumber)
+    )
+  );
+
+  const avatarMap = new Map<string, string | null>();
+  await Promise.all(
+    uniqueInternalNumbers.map(async (accountNumber) => {
+      try {
+        const account = await ledgerStore.findAccountByNumber(accountNumber);
+        if (!account || account.isSystem || !account.userId) {
+          avatarMap.set(accountNumber, null);
+          return;
+        }
+        const recipientUser = await userStore.findById(account.userId);
+        avatarMap.set(
+          accountNumber,
+          buildRecipientAvatarUrl(accountNumber, recipientUser?.avatarUpdatedAt)
+        );
+      } catch {
+        avatarMap.set(accountNumber, null);
+      }
+    })
+  );
+
+  return beneficiaries.map((b) => ({
+    ...b,
+    avatarUrl: avatarMap.get(b.accountNumber) ?? null,
+  }));
+}
+
+function walletRateLimiter(bucket: 'transfer' | 'lookup' | 'avatar', maxProd: number) {
   return createDistributedRateLimiter({
     scope: `wallet:${bucket}`,
     windowMs: 15 * 60 * 1000,
     maxRequests: maxProd,
     windowMsEnvVar: 'RATE_LIMIT_WALLET_WINDOW_MS',
     maxRequestsEnvVar:
-      bucket === 'lookup' ? 'RATE_LIMIT_WALLET_LOOKUP_MAX' : 'RATE_LIMIT_WALLET_TRANSFER_MAX',
+      bucket === 'lookup'
+        ? 'RATE_LIMIT_WALLET_LOOKUP_MAX'
+        : bucket === 'avatar'
+          ? 'RATE_LIMIT_WALLET_AVATAR_MAX'
+          : 'RATE_LIMIT_WALLET_TRANSFER_MAX',
     keyGenerator: buildUserOrHashedIpSubject,
     errorCode: 'WALLET_RATE_LIMITED',
     failureMode: 'fail-closed',
@@ -113,9 +167,13 @@ walletRouter.get(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const overview = await ledgerStore.getWalletOverview(req.user!.id);
+      const enrichedBeneficiaries = await enrichBeneficiariesWithAvatars(overview.beneficiaries);
       return res.json({
         success: true,
-        data: overview,
+        data: {
+          ...overview,
+          beneficiaries: enrichedBeneficiaries,
+        },
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
@@ -194,6 +252,10 @@ walletRouter.get(
       const accountName = recipientUser
         ? `${recipientUser.firstName} ${recipientUser.lastName}`
         : account.label;
+      const avatarUrl = buildRecipientAvatarUrl(
+        account.accountNumber,
+        recipientUser?.avatarUpdatedAt
+      );
 
       return res.json({
         success: true,
@@ -202,9 +264,50 @@ walletRouter.get(
           accountName,
           bankName: 'Beyond Financials',
           active: account.status === 'ACTIVE',
+          avatarUrl,
         },
         timestamp: new Date().toISOString(),
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * GET /api/wallet/recipient-avatar/:accountNumber
+ * Serves an internal Beyond Financials recipient's profile picture when set.
+ * Protected by customer authentication, permission check, rate limiting, and strict MIME validation.
+ */
+walletRouter.get(
+  '/recipient-avatar/:accountNumber',
+  requirePermission(Permission.TRANSACTION_READ_OWN),
+  walletRateLimiter('avatar', 120),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rawAccount = String(req.params.accountNumber || '');
+      if (!/^\d{10}$/.test(rawAccount)) {
+        res.status(400).end();
+        return;
+      }
+
+      const account = await ledgerStore.findAccountByNumber(rawAccount);
+      if (!account || account.isSystem || !account.userId) {
+        res.status(404).end();
+        return;
+      }
+
+      const avatar = await userStore.getAvatar(account.userId);
+      if (!avatar || !ALLOWED_AVATAR_MIME_TYPES.has(avatar.mimeType)) {
+        res.status(404).end();
+        return;
+      }
+
+      res.setHeader('Content-Type', avatar.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.status(200).send(avatar.data);
     } catch (error) {
       next(error);
     }
@@ -259,7 +362,11 @@ walletRouter.post(
           beneficiaryNickname,
         });
 
-        const overview = await ledgerStore.getWalletOverview(req.user!.id);
+        const rawOverview = await ledgerStore.getWalletOverview(req.user!.id);
+        const overview = {
+          ...rawOverview,
+          beneficiaries: await enrichBeneficiariesWithAvatars(rawOverview.beneficiaries),
+        };
 
         if (!result.idempotentReplay) {
           const formatted = formatNairaFromKobo(amountKobo);
@@ -377,7 +484,9 @@ walletRouter.get(
   requirePermission(Permission.TRANSACTION_READ_OWN),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const beneficiaries = await ledgerStore.listBeneficiaries(req.user!.id);
+      const beneficiaries = await enrichBeneficiariesWithAvatars(
+        await ledgerStore.listBeneficiaries(req.user!.id)
+      );
       return res.json({
         success: true,
         data: { beneficiaries },

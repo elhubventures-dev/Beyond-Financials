@@ -46,6 +46,7 @@ import { Button } from '../../ui/Button';
 import { Badge } from '../../ui/Badge';
 import { Input } from '../../ui/Input';
 import { AlertBanner } from '../../ui/AlertBanner';
+import { UserAvatar } from '../../ui/UserAvatar';
 import { TransactionAuthModal, TransactionAuthProof } from '../TransactionAuthModal';
 import { ReceiptImageActions } from '../ReceiptImageActions';
 import { buildWalletReceiptPayload } from '../../../utils/receiptImageGenerator';
@@ -267,6 +268,7 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
         source: matchingBen ? 'beneficiary' : 'lookup',
         beneficiaryId: matchingBen?.id,
         nickname: matchingBen?.nickname,
+        avatarUrl: payload.data.avatarUrl ?? matchingBen?.avatarUrl ?? null,
       });
       setIdempotencyKey(buildTransferIdempotencyKey());
     } catch {
@@ -290,6 +292,7 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
       source: 'beneficiary',
       beneficiaryId: ben.id,
       nickname: ben.nickname,
+      avatarUrl: ben.avatarUrl ?? null,
     });
     setSaveBeneficiary(false);
     setBeneficiaryNickname('');
@@ -560,9 +563,12 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                     className="rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
-                        {getRecipientInitials(selectedRecipient.accountName)}
-                      </div>
+                      <UserAvatar
+                        avatarUrl={selectedRecipient.avatarUrl}
+                        initials={getRecipientInitials(selectedRecipient.accountName)}
+                        alt={selectedRecipient.accountName}
+                        className="w-11 h-11 rounded-xl bg-emerald-600 text-white font-display font-bold text-sm ring-2 ring-emerald-500/20"
+                      />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-sm font-bold text-[#001B40] dark:text-white truncate">
@@ -660,15 +666,16 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                               }`}
                             >
                               <div className="flex items-center gap-3 min-w-0">
-                                <div
-                                  className={`w-10 h-10 rounded-xl font-display font-bold text-xs flex items-center justify-center shrink-0 ${
+                                <UserAvatar
+                                  avatarUrl={ben.avatarUrl}
+                                  initials={getRecipientInitials(ben.accountName)}
+                                  alt={ben.accountName}
+                                  className={`w-10 h-10 rounded-xl font-display font-bold text-xs ${
                                     isSelected
                                       ? 'bg-[#0046AD] text-white'
                                       : 'bg-[#001B40]/10 dark:bg-slate-800 text-[#001B40] dark:text-blue-300'
                                   }`}
-                                >
-                                  {getRecipientInitials(ben.accountName)}
-                                </div>
+                                />
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-2">
                                     <span className="text-sm font-bold text-[#001B40] dark:text-white truncate">
@@ -764,9 +771,12 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                 {/* Selected Recipient Pill Bar */}
                 <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-[#081020] p-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
-                      {getRecipientInitials(selectedRecipient.accountName)}
-                    </div>
+                    <UserAvatar
+                      avatarUrl={selectedRecipient.avatarUrl}
+                      initials={getRecipientInitials(selectedRecipient.accountName)}
+                      alt={selectedRecipient.accountName}
+                      className="w-10 h-10 rounded-xl bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-xs"
+                    />
                     <div className="min-w-0">
                       <div className="text-sm font-bold text-[#001B40] dark:text-white truncate">
                         {selectedRecipient.accountName}
@@ -1110,12 +1120,22 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                 </div>
                 <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-xs">
                   <span className="text-blue-200">Recipient</span>
-                  <div className="text-right">
-                    <div className="font-bold text-white">{selectedRecipient.accountName}</div>
-                    <div className="font-mono text-blue-200">
-                      {formatWalletAccountDisplay(selectedRecipient.accountNumber)} &middot; Beyond
-                      Financials
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="text-right min-w-0">
+                      <div className="font-bold text-white truncate">
+                        {selectedRecipient.accountName}
+                      </div>
+                      <div className="font-mono text-blue-200">
+                        {formatWalletAccountDisplay(selectedRecipient.accountNumber)} &middot; Beyond
+                        Financials
+                      </div>
                     </div>
+                    <UserAvatar
+                      avatarUrl={selectedRecipient.avatarUrl}
+                      initials={getRecipientInitials(selectedRecipient.accountName)}
+                      alt={selectedRecipient.accountName}
+                      className="w-9 h-9 rounded-lg bg-white/15 text-white font-display font-bold text-xs ring-1 ring-white/25"
+                    />
                   </div>
                 </div>
               </div>

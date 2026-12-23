@@ -21,6 +21,7 @@ import { WalletTransactionReceiptModal } from '../components/app/WalletTransacti
 import { Beneficiary, CustomerStatementEntry, WalletOverview } from '../types/ledger';
 import { RouterProvider } from '../router/Router';
 import { ThemeProvider } from '../providers/ThemeProvider';
+import { UserAvatar } from '../components/ui/UserAvatar';
 
 const SAMPLE_BENEFICIARIES: Beneficiary[] = [
   {
@@ -318,4 +319,68 @@ test('Phase 3A components render cleanly via SSR without runtime errors', () => 
   assert.ok(receiptHtml.includes('Total Debit'));
   assert.ok(receiptHtml.includes('BF-P2P-20260115-001'));
   assert.ok(receiptHtml.includes('Print / Save PDF'));
+});
+
+test('UserAvatar and InternalTransferFlow render safe recipient avatars and reject unsafe URLs', () => {
+  const validRecipientUrl =
+    '/api/wallet/recipient-avatar/9082778560?v=2026-12-23T00%3A00%3A00.000Z';
+
+  const validHtml = renderToStaticMarkup(
+    React.createElement(UserAvatar, {
+      avatarUrl: validRecipientUrl,
+      initials: 'EN',
+      alt: 'Elvis Nkwenti Ndikum',
+    })
+  );
+  assert.ok(validHtml.includes('<img'));
+  assert.ok(validHtml.includes(validRecipientUrl));
+
+  for (const unsafeUrl of [
+    'javascript:alert(1)',
+    'https://evil.example/avatar.png',
+    '/api/wallet/recipient-avatar/../auth/session',
+    'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+  ]) {
+    const blockedHtml = renderToStaticMarkup(
+      React.createElement(UserAvatar, {
+        avatarUrl: unsafeUrl,
+        initials: 'EN',
+        alt: 'Elvis Nkwenti Ndikum',
+      })
+    );
+    assert.equal(blockedHtml.includes('<img'), false);
+    assert.ok(blockedHtml.includes('>EN<'));
+  }
+
+  const transferWithAvatarHtml = renderToStaticMarkup(
+    React.createElement(InternalTransferFlow, {
+      overview: {
+        ...SAMPLE_OVERVIEW,
+        beneficiaries: [
+          {
+            ...SAMPLE_BENEFICIARIES[0],
+            accountNumber: '9082778560',
+            accountName: 'Elvis Nkwenti Ndikum',
+            nickname: 'Elvis',
+            avatarUrl: validRecipientUrl,
+          },
+        ],
+      },
+      accountHolderName: 'Adaeze Nwosu',
+      initialRecipient: {
+        accountNumber: '9082778560',
+        accountName: 'Elvis Nkwenti Ndikum',
+        bankName: 'Beyond Financials',
+        source: 'lookup',
+        avatarUrl: validRecipientUrl,
+      },
+      onTransferComplete: () => undefined,
+      onRefreshWallet: () => undefined,
+      onOpenReceipt: () => undefined,
+      onViewStatement: () => undefined,
+      onManageBeneficiaries: () => undefined,
+    })
+  );
+  assert.ok(transferWithAvatarHtml.includes(validRecipientUrl));
+  assert.ok(transferWithAvatarHtml.includes('Elvis Nkwenti Ndikum'));
 });

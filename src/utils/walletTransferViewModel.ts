@@ -27,6 +27,7 @@ export interface VerifiedRecipient {
   source: 'beneficiary' | 'lookup';
   beneficiaryId?: string;
   nickname?: string;
+  avatarUrl?: string | null;
 }
 
 export interface TransferAmountValidationInput {

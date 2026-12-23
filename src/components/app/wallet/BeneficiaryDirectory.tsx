@@ -36,6 +36,7 @@ import { Modal } from '../../ui/Modal';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { AlertBanner } from '../../ui/AlertBanner';
 import { EmptyState } from '../../ui/EmptyState';
+import { UserAvatar } from '../../ui/UserAvatar';
 import {
   BeneficiaryFilterChannel,
   VerifiedRecipient,
@@ -190,6 +191,7 @@ export const BeneficiaryDirectory: React.FC<BeneficiaryDirectoryProps> = ({
         accountName: payload.data.accountName,
         bankName: payload.data.bankName || 'Beyond Financials',
         source: 'lookup',
+        avatarUrl: payload.data.avatarUrl ?? null,
       });
     } catch {
       if (seq !== lookupSeqRef.current) return;
@@ -387,9 +389,12 @@ export const BeneficiaryDirectory: React.FC<BeneficiaryDirectoryProps> = ({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
-                        {getRecipientInitials(ben.accountName)}
-                      </div>
+                      <UserAvatar
+                        avatarUrl={ben.avatarUrl}
+                        initials={getRecipientInitials(ben.accountName)}
+                        alt={ben.accountName}
+                        className="w-11 h-11 rounded-xl bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-sm"
+                      />
                       <div className="min-w-0">
                         <div className="text-sm font-bold text-[#001B40] dark:text-white truncate">
                           {ben.nickname}
@@ -440,6 +445,7 @@ export const BeneficiaryDirectory: React.FC<BeneficiaryDirectoryProps> = ({
                             source: 'beneficiary',
                             beneficiaryId: ben.id,
                             nickname: ben.nickname,
+                            avatarUrl: ben.avatarUrl ?? null,
                           })
                         }
                         leftIcon={<Send className="w-3.5 h-3.5" />}
@@ -556,9 +562,12 @@ export const BeneficiaryDirectory: React.FC<BeneficiaryDirectoryProps> = ({
 
           {verifiedLookup && (
             <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/35 p-3.5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
-                {getRecipientInitials(verifiedLookup.accountName)}
-              </div>
+              <UserAvatar
+                avatarUrl={verifiedLookup.avatarUrl}
+                initials={getRecipientInitials(verifiedLookup.accountName)}
+                alt={verifiedLookup.accountName}
+                className="w-10 h-10 rounded-xl bg-emerald-600 text-white font-display font-bold text-xs ring-2 ring-emerald-500/20"
+              />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-bold text-[#001B40] dark:text-white truncate">
