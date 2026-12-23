@@ -40,6 +40,8 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Input';
 import { AlertBanner } from '../../ui/AlertBanner';
+import { ReceiptImageActions } from '../ReceiptImageActions';
+import { buildBillReceiptPayload } from '../../../utils/receiptImageGenerator';
 import { apiFetch } from '../../../utils/apiSession';
 import { formatKoboToNgn } from '../../../types/ledger';
 import {
@@ -1110,10 +1112,20 @@ export const BillPaymentFlow: React.FC<BillPaymentFlowProps> = ({
                 </div>
               )}
 
+              <ReceiptImageActions
+                payload={buildBillReceiptPayload({
+                  bill: outcomeBill,
+                  showFullIdentifier: false,
+                })}
+                layout="grid"
+                shareLabel="Share Receipt Image"
+                downloadLabel="Download Image"
+              />
+
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                   onClick={() => onOpenReceipt(outcomeBill)}
                   leftIcon={<ReceiptText className="w-4 h-4" />}
                   className="min-h-[44px]"

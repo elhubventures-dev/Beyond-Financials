@@ -45,6 +45,8 @@ import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
 import { AlertBanner } from '../../ui/AlertBanner';
 import { TransactionAuthModal, TransactionAuthProof } from '../TransactionAuthModal';
+import { ReceiptImageActions } from '../ReceiptImageActions';
+import { buildPayoutReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   PayoutStep,
   PayoutSubmissionOutcome,
@@ -1135,11 +1137,30 @@ export const ExternalPayoutFlow: React.FC<ExternalPayoutFlowProps> = ({
                 )}
               </dl>
 
+              {/* Instant Receipt / Acknowledgement Image Share & Download */}
+              {submissionResult.payout && (
+                <div className="pt-1">
+                  <ReceiptImageActions
+                    payload={buildPayoutReceiptPayload({
+                      payout: submissionResult.payout,
+                      accountHolderName,
+                    })}
+                    layout="grid"
+                    shareLabel={
+                      submissionResult.payout.status === 'SETTLED'
+                        ? 'Share Receipt Image'
+                        : 'Share Acknowledgement Image'
+                    }
+                    downloadLabel="Download Image"
+                  />
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-2.5 pt-2">
                 {submissionResult.payout && (
                   <Button
                     type="button"
-                    variant="primary"
+                    variant="outline"
                     size="md"
                     onClick={() => onOpenPayoutDetail(submissionResult.payout!)}
                     leftIcon={<FileCheck2 className="w-4 h-4" />}

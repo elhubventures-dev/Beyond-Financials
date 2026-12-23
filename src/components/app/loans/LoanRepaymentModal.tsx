@@ -31,6 +31,8 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Input';
 import { Modal } from '../../ui/Modal';
+import { ReceiptImageActions } from '../ReceiptImageActions';
+import { buildLoanRepaymentReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -471,8 +473,29 @@ export const LoanRepaymentModal: React.FC<LoanRepaymentModalProps> = ({
                 </div>
               </dl>
 
+              {postedRepayment && (
+                <div className="pt-2">
+                  <ReceiptImageActions
+                    payload={buildLoanRepaymentReceiptPayload({
+                      loanReference: updatedLoan.reference,
+                      productName: updatedLoan.productName,
+                      amountKobo: postedRepayment.amountKobo,
+                      interestPaidKobo: postedRepayment.interestPaidKobo,
+                      principalPaidKobo: postedRepayment.principalPaidKobo,
+                      remainingBalanceKobo: updatedLoan.totalOutstandingKobo,
+                      ledgerTransactionId: postedRepayment.ledgerTransactionId,
+                      loanStatusLabel: formatLoanStatusLabel(updatedLoan.status),
+                      timestampIso: postedRepayment.postedAt,
+                    })}
+                    layout="grid"
+                    shareLabel="Share Receipt Image"
+                    downloadLabel="Download Image"
+                  />
+                </div>
+              )}
+
               <div className="pt-2 flex justify-end">
-                <Button type="button" variant="primary" className="min-h-[44px]" onClick={onClose}>
+                <Button type="button" variant="outline" className="min-h-[44px]" onClick={onClose}>
                   Done
                 </Button>
               </div>

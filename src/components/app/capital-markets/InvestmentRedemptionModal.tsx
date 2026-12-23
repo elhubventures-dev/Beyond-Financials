@@ -23,6 +23,8 @@ import { AlertBanner } from '../../ui/AlertBanner';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
+import { ReceiptImageActions } from '../ReceiptImageActions';
+import { buildInvestmentReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -339,8 +341,26 @@ export const InvestmentRedemptionModal: React.FC<InvestmentRedemptionModalProps>
                 )}
               </dl>
 
+              <div className="pt-2">
+                <ReceiptImageActions
+                  payload={buildInvestmentReceiptPayload({
+                    mode: 'redemption',
+                    instrumentName: redeemedPosition.instrumentName,
+                    positionReference: redeemedPosition.reference,
+                    amountKobo: redeemedPosition.netPayoutKobo ?? redeemedPosition.principalKobo,
+                    feeKobo: redeemedPosition.earlyExitFeeKobo,
+                    ledgerTransactionId:
+                      redeemedPosition.redemptionTransactionId || redeemedPosition.reference,
+                    timestampIso: redeemedPosition.redeemedAt || undefined,
+                  })}
+                  layout="grid"
+                  shareLabel="Share Receipt Image"
+                  downloadLabel="Download Image"
+                />
+              </div>
+
               <div className="flex justify-end pt-2">
-                <Button type="button" variant="primary" className="min-h-[44px]" onClick={onClose}>
+                <Button type="button" variant="outline" className="min-h-[44px]" onClick={onClose}>
                   Done
                 </Button>
               </div>

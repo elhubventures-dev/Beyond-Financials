@@ -32,6 +32,8 @@ import { Button } from '../../ui/Button';
 import { Badge } from '../../ui/Badge';
 import { Input } from '../../ui/Input';
 import { AlertBanner } from '../../ui/AlertBanner';
+import { ReceiptImageActions } from '../ReceiptImageActions';
+import { buildVaultMoveReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   SavingsOperationOutcome,
   buildSavingsIdempotencyKey,
@@ -673,6 +675,25 @@ export const VaultMoveFlowModal: React.FC<VaultMoveFlowModalProps> = ({
                   </div>
                 )}
               </dl>
+            )}
+
+            {result.outcome === 'SUCCESS' && (
+              <ReceiptImageActions
+                payload={buildVaultMoveReceiptPayload({
+                  mode: isDeposit ? 'deposit' : 'withdraw',
+                  vaultName: vault.name,
+                  amountKobo: result.amountKobo ?? amountKobo,
+                  penaltyKobo: result.penaltyKobo ?? 0,
+                  newVaultBalanceKobo: result.newVaultBalanceKobo,
+                  reference: result.reference || `BF-SAV-${Date.now()}`,
+                  narration:
+                    narration.trim() ||
+                    (isDeposit ? `Contribution to ${vault.name}` : `Withdrawal from ${vault.name}`),
+                })}
+                layout="grid"
+                shareLabel="Share Receipt Image"
+                downloadLabel="Download Image"
+              />
             )}
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">

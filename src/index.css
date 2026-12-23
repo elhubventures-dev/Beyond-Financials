@@ -398,6 +398,9 @@
     border: 1px solid #cbd5e1 !important;
     border-radius: 8px !important;
     box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    break-inside: avoid !important;
   }
 
   body.bf-printing-receipt .bf-receipt-document .no-print {

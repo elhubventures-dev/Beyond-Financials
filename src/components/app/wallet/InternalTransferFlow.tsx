@@ -47,6 +47,8 @@ import { Badge } from '../../ui/Badge';
 import { Input } from '../../ui/Input';
 import { AlertBanner } from '../../ui/AlertBanner';
 import { TransactionAuthModal, TransactionAuthProof } from '../TransactionAuthModal';
+import { ReceiptImageActions } from '../ReceiptImageActions';
+import { buildWalletReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   INTERNAL_P2P_FEE_KOBO,
   TransferOutcomeStatus,
@@ -1330,12 +1332,28 @@ export const InternalTransferFlow: React.FC<InternalTransferFlowProps> = ({
                 )}
               </dl>
 
+              {/* Instant Receipt Image Share & Download */}
+              {result.status === 'SUCCESS' && result.receiptEntry && (
+                <div className="pt-1">
+                  <ReceiptImageActions
+                    payload={buildWalletReceiptPayload({
+                      entry: result.receiptEntry,
+                      accountNumber: wallet.accountNumber,
+                      accountHolderName,
+                    })}
+                    layout="grid"
+                    shareLabel="Share Receipt Image"
+                    downloadLabel="Download Image"
+                  />
+                </div>
+              )}
+
               {/* Result Action Controls */}
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-2.5 pt-2">
                 {result.status === 'SUCCESS' && result.receiptEntry && (
                   <Button
                     type="button"
-                    variant="primary"
+                    variant="outline"
                     size="md"
                     onClick={() => onOpenReceipt(result.receiptEntry!)}
                     leftIcon={<ReceiptText className="w-4 h-4" />}

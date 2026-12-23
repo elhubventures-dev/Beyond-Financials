@@ -44,6 +44,8 @@ import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Input';
 import { Modal } from '../../ui/Modal';
 import { Select } from '../../ui/Select';
+import { ReceiptImageActions } from '../ReceiptImageActions';
+import { buildInvestmentReceiptPayload } from '../../../utils/receiptImageGenerator';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -815,6 +817,23 @@ export const InvestmentSubscriptionModal: React.FC<InvestmentSubscriptionModalPr
                     </dd>
                   </div>
                 </dl>
+
+                <div className="pt-2">
+                  <ReceiptImageActions
+                    payload={buildInvestmentReceiptPayload({
+                      mode: 'subscription',
+                      instrumentName: createdPosition.instrumentName,
+                      positionReference: createdPosition.reference,
+                      amountKobo: createdPosition.principalKobo,
+                      feeKobo: 0,
+                      ledgerTransactionId: createdPosition.subscriptionTransactionId,
+                      timestampIso: createdPosition.subscribedAt,
+                    })}
+                    layout="grid"
+                    shareLabel="Share Receipt Image"
+                    downloadLabel="Download Image"
+                  />
+                </div>
 
                 <div className="flex flex-wrap justify-end gap-2 pt-2">
                   <Button
