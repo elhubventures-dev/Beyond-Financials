@@ -364,8 +364,9 @@ export const AppDashboardPage: React.FC = () => {
 
         {/* ============================================================ */}
         {/* MOBILE ACCOUNT INFORMATION ACCORDION (<md)                   */}
+        {/* Hidden once user completes Tier 1 (visible under Profile)    */}
         {/* ============================================================ */}
-        {tierLimits && (
+        {tierLimits && activeTier === 'TIER_0' && (
           <div className="md:hidden">
             <div className="rounded-xl border bg-blue-50/90 dark:bg-blue-950/35 border-blue-200/90 dark:border-blue-800/60 overflow-hidden">
               <button

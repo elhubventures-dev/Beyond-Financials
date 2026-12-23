@@ -91,6 +91,17 @@ export const ProfileOverviewSidebar: React.FC<ProfileOverviewSidebarProps> = ({
             <Badge variant="blue" size="sm">
               {formatPrimaryRoleLabel(user.roles)}
             </Badge>
+            {kycDossier && (
+              <Badge
+                variant={kycStatusBadgeVariant(kycDossier.profile.status)}
+                size="sm"
+                dot
+              >
+                {`${formatTierShort(kycDossier.profile.currentTier)} · ${formatKycStatusLabel(
+                  kycDossier.profile.status
+                )}`}
+              </Badge>
+            )}
           </div>
         </div>
 
