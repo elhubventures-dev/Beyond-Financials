@@ -273,12 +273,33 @@ test('Dashboard components render authoritative navigation links and empty/error
   const quickActionsHtml = renderWithRouter(
     React.createElement(DashboardQuickActions, { hasActiveLoan: false })
   );
-  for (const route of ['/app/payouts', '/app/wallet', '/app/savings', '/app/loans', '/app/bills']) {
+  for (const route of ['/app/payouts', '/app/savings', '/app/loans', '/app/bills']) {
     assert.ok(
       quickActionsHtml.includes(`href="${route}"`),
       `Expected QuickActions to link to ${route}`
     );
   }
+  assert.ok(
+    quickActionsHtml.includes('aria-haspopup="dialog"') && quickActionsHtml.includes('Transfers'),
+    'Expected mobile Transfers quick action to trigger a destination dialog'
+  );
+
+  const quickActionsWithModalHtml = renderWithRouter(
+    React.createElement(DashboardQuickActions, {
+      hasActiveLoan: false,
+      initialTransferModalOpen: true,
+    })
+  );
+  assert.ok(
+    quickActionsWithModalHtml.includes('To Beyond Financials') &&
+      quickActionsWithModalHtml.includes('href="/app/wallet"'),
+    'Expected mobile Transfers pop-up to include "To Beyond Financials" linking to /app/wallet'
+  );
+  assert.ok(
+    quickActionsWithModalHtml.includes('To Other Banks') &&
+      quickActionsWithModalHtml.includes('href="/app/payouts"'),
+    'Expected mobile Transfers pop-up to include "To Other Banks" linking to /app/payouts'
+  );
 
   const walletOverview: WalletOverview = {
     eligibleForWallet: true,
