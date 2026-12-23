@@ -144,6 +144,8 @@ export interface UserEntity {
   passwordHash: string; // scrypt/pbkdf2 salted hash
   passcodeHash?: string | null; // scrypt salted hash of 6-digit passcode
   passcodeUpdatedAt?: string | null;
+  avatarMimeType?: string | null;
+  avatarUpdatedAt?: string | null;
   accountType: AccountType;
   status: UserStatus;
   roles: UserRole[];
@@ -193,6 +195,7 @@ export interface UserProfile {
   phoneVerified: boolean;
   hasPasscode: boolean;
   hasBiometrics?: boolean;
+  avatarUrl: string | null;
   lastLoginAt: string | null;
   createdAt: string;
 }

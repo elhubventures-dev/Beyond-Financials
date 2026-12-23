@@ -14,6 +14,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { apiFetch } from '../../utils/apiSession';
 import { BrandLogo } from '../ui/BrandLogo';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { UserAvatar } from '../ui/UserAvatar';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import {
   CustomerNotification,
@@ -664,18 +665,24 @@ export const AppShell: React.FC<AppShellProps> = ({ children, activeTab }) => {
 
         {/* User Identity Chip */}
         <div className="p-3.5 mx-3 my-3 bg-white/5 border border-white/10 rounded-xl shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-[#0046AD] text-white font-bold flex items-center justify-center text-xs shadow-inner shrink-0">
-              {user.firstName[0]}
-              {user.lastName[0]}
-            </div>
+          <Link
+            to="/app/profile"
+            aria-label="Open your profile"
+            className="flex items-center gap-3 rounded-lg hover:bg-white/5 -m-1 p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
+          >
+            <UserAvatar
+              firstName={user.firstName}
+              lastName={user.lastName}
+              avatarUrl={user.avatarUrl}
+              className="w-9 h-9 rounded-full bg-[#0046AD] text-white font-bold text-xs shadow-inner shrink-0"
+            />
             <div className="flex-1 min-w-0">
               <div className="text-xs font-bold text-white truncate">
                 {user.firstName} {user.lastName}
               </div>
               <div className="text-[11px] text-slate-400 truncate">{user.email}</div>
             </div>
-          </div>
+          </Link>
           <div className="mt-2.5 flex items-center justify-between pt-2 border-t border-white/10 text-[10px]">
             <span className="font-semibold text-emerald-400 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
@@ -786,11 +793,18 @@ export const AppShell: React.FC<AppShellProps> = ({ children, activeTab }) => {
 
             <div className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
               {/* Customer Identity Summary */}
-              <div className="p-3 bg-white/5 rounded-xl border border-white/10 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-[#0046AD] text-white font-bold flex items-center justify-center text-xs shrink-0">
-                  {user.firstName[0]}
-                  {user.lastName[0]}
-                </div>
+              <Link
+                to="/app/profile"
+                onClick={() => setMobileDrawerOpen(false)}
+                aria-label="Open your profile"
+                className="p-3 bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 flex items-center gap-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF24]"
+              >
+                <UserAvatar
+                  firstName={user.firstName}
+                  lastName={user.lastName}
+                  avatarUrl={user.avatarUrl}
+                  className="w-9 h-9 rounded-full bg-[#0046AD] text-white font-bold text-xs shrink-0"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-white truncate">
                     {user.firstName} {user.lastName}
@@ -800,7 +814,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children, activeTab }) => {
                 <span className="text-[10px] font-mono text-slate-300 shrink-0">
                   {roleBadgeLabel}
                 </span>
-              </div>
+              </Link>
 
               <nav aria-label="All portal destinations">{renderNavigationSections(true)}</nav>
             </div>
@@ -880,9 +894,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children, activeTab }) => {
                 aria-haspopup="menu"
                 className="min-h-[40px] flex items-center gap-2 py-1.5 px-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0046AD]"
               >
-                <div className="w-7 h-7 rounded-full bg-[#0046AD] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  {user.firstName[0]}
-                </div>
+                <UserAvatar
+                  firstName={user.firstName}
+                  lastName={user.lastName}
+                  avatarUrl={user.avatarUrl}
+                  className="w-7 h-7 rounded-full bg-[#0046AD] text-white text-xs font-bold shrink-0"
+                />
                 <span className="text-xs font-bold text-[#001B40] dark:text-slate-100 max-w-[140px] truncate">
                   {user.firstName} {user.lastName}
                 </span>

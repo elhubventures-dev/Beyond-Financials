@@ -43,7 +43,14 @@ import {
 } from '../../utils/profileSecurityViewModel';
 
 export const ProfilePage: React.FC = () => {
-  const { user, updateProfile, resendVerificationEmail, refreshSession } = useAuth();
+  const {
+    user,
+    updateProfile,
+    uploadAvatar,
+    removeAvatar,
+    resendVerificationEmail,
+    refreshSession,
+  } = useAuth();
 
   const [draft, setDraft] = useState<ProfileFormDraft>(() =>
     user
@@ -255,6 +262,8 @@ export const ProfilePage: React.FC = () => {
             user={user}
             kycDossier={kycDossier}
             isLoadingKyc={isLoadingKyc}
+            onUploadAvatar={uploadAvatar}
+            onRemoveAvatar={removeAvatar}
           />
 
           {/* Right Column: Editable Form + Protected Read-Only Account Fields */}

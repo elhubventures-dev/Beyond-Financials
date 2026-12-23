@@ -857,6 +857,152 @@ authRouter.patch('/profile', requireAuth, async (req: Request, res: Response, ne
 });
 
 // ==========================================
+// 5B. PROFILE AVATAR (GET / PUT / DELETE)
+// ==========================================
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AVATAR_BYTES = 350 * 1024; // 350 KB max decoded raster image
+
+function matchesRasterMagicBytes(buf: Buffer, mimeType: string): boolean {
+  if (buf.length < 12) return false;
+  if (mimeType === 'image/jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mimeType === 'image/png') {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mimeType === 'image/webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
+authRouter.get('/profile/avatar', requireAuth, async (req: Request, res: Response, next) => {
+  try {
+    if (!req.user) {
+      throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
+    }
+
+    const avatar = await userStore.getAvatar(req.user.id);
+    if (!avatar || !ALLOWED_AVATAR_MIME_TYPES.has(avatar.mimeType)) {
+      res.status(404).end();
+      return;
+    }
+
+    res.setHeader('Content-Type', avatar.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.status(200).send(avatar.data);
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.put('/profile/avatar', requireAuth, async (req: Request, res: Response, next) => {
+  try {
+    if (!req.user) {
+      throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
+    }
+
+    const { imageBase64, mimeType } = req.body ?? {};
+    if (typeof mimeType !== 'string' || !ALLOWED_AVATAR_MIME_TYPES.has(mimeType.trim().toLowerCase())) {
+      throw new AppError(
+        'Profile picture must be a JPEG, PNG, or WebP image.',
+        400,
+        'INVALID_AVATAR_TYPE'
+      );
+    }
+
+    const normalizedMime = mimeType.trim().toLowerCase();
+    if (typeof imageBase64 !== 'string' || imageBase64.trim().length === 0) {
+      throw new AppError('Image payload is required.', 400, 'INVALID_AVATAR_PAYLOAD');
+    }
+
+    const cleanedBase64 = imageBase64.trim().replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '');
+    if (!/^[A-Za-z0-9+/]+=*$/.test(cleanedBase64) || cleanedBase64.length > 520_000) {
+      throw new AppError(
+        'Profile picture is invalid or exceeds the maximum supported file size.',
+        400,
+        'INVALID_AVATAR_PAYLOAD'
+      );
+    }
+
+    const decoded = Buffer.from(cleanedBase64, 'base64');
+    if (decoded.length === 0 || decoded.length > MAX_AVATAR_BYTES) {
+      throw new AppError(
+        'Profile picture must be 350 KB or smaller after compression.',
+        400,
+        'AVATAR_TOO_LARGE'
+      );
+    }
+
+    if (!matchesRasterMagicBytes(decoded, normalizedMime)) {
+      throw new AppError(
+        'Uploaded file content does not match a supported JPEG, PNG, or WebP image.',
+        400,
+        'INVALID_AVATAR_CONTENT'
+      );
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+
+    const updatedProfile = await userStore.setAvatar(
+      req.user.id,
+      decoded,
+      normalizedMime,
+      clientIp,
+      userAgent
+    );
+    const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
+
+    res.json({
+      success: true,
+      message: 'Profile picture updated successfully.',
+      data: { ...updatedProfile, hasBiometrics },
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+authRouter.delete('/profile/avatar', requireAuth, async (req: Request, res: Response, next) => {
+  try {
+    if (!req.user) {
+      throw new AppError('Unauthorized', 401, 'UNAUTHORIZED');
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+
+    const updatedProfile = await userStore.removeAvatar(req.user.id, clientIp, userAgent);
+    const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
+
+    res.json({
+      success: true,
+      message: 'Profile picture removed.',
+      data: { ...updatedProfile, hasBiometrics },
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ==========================================
 // 6. CHANGE PASSWORD
 // ==========================================
 authRouter.post('/change-password', requireAuth, passwordChangeRateLimiter, async (req: Request, res: Response, next) => {

@@ -79,6 +79,11 @@ interface AuthContextType {
     timezone?: string;
     locale?: string;
   }) => Promise<{ success: boolean; message: string; error?: string }>;
+  uploadAvatar: (
+    imageBase64: string,
+    mimeType: string
+  ) => Promise<{ success: boolean; message: string; error?: string }>;
+  removeAvatar: () => Promise<{ success: boolean; message: string; error?: string }>;
   changePassword: (
     currentPassword: string,
     newPassword: string,
@@ -759,6 +764,78 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   /**
+   * Profile Avatar Upload Handler
+   */
+  const uploadAvatar = async (imageBase64: string, mimeType: string) => {
+    if (!user) return { success: false, message: 'Authentication required' };
+
+    try {
+      const res = await apiFetch('/api/auth/profile/avatar', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ imageBase64, mimeType }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          message: data.message || 'Failed to upload profile picture.',
+          error: data.error?.code,
+        };
+      }
+
+      setUser(data.data);
+      return {
+        success: true,
+        message: data.message || 'Profile picture updated successfully.',
+      };
+    } catch {
+      return {
+        success: false,
+        message: 'Network error uploading profile picture.',
+      };
+    }
+  };
+
+  /**
+   * Profile Avatar Removal Handler
+   */
+  const removeAvatar = async () => {
+    if (!user) return { success: false, message: 'Authentication required' };
+
+    try {
+      const res = await apiFetch('/api/auth/profile/avatar', {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          message: data.message || 'Failed to remove profile picture.',
+          error: data.error?.code,
+        };
+      }
+
+      setUser(data.data);
+      return {
+        success: true,
+        message: data.message || 'Profile picture removed.',
+      };
+    } catch {
+      return {
+        success: false,
+        message: 'Network error removing profile picture.',
+      };
+    }
+  };
+
+  /**
    * Change Password Handler (updates rotated session & fresh CSRF token)
    */
   const changePassword = async (
@@ -1217,6 +1294,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         bootstrapAdmin,
         logout,
         updateProfile,
+        uploadAvatar,
+        removeAvatar,
         changePassword,
         setOrChangePasscode,
         unlockWithPasscode,

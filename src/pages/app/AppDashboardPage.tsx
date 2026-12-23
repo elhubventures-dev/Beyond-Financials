@@ -25,6 +25,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { AlertBanner } from '../../components/ui/AlertBanner';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { useAuth } from '../../providers/AuthProvider';
 import { apiFetch } from '../../utils/apiSession';
 import { Link } from '../../router/Router';
@@ -260,7 +261,6 @@ export const AppDashboardPage: React.FC = () => {
   const greeting = getTimeOfDayGreeting();
   const formattedToday = formatDashboardDate();
   const fullName = `${user.firstName} ${user.lastName}`.trim();
-  const initials = `${user.firstName?.[0] || ''}${user.lastName?.[0] || ''}`.toUpperCase() || 'BF';
 
   const activeTier = kycDossier?.profile.currentTier ?? walletOverview?.kycTier ?? 'TIER_0';
   const kycStatus = kycDossier?.profile.status ?? null;
@@ -302,12 +302,19 @@ export const AppDashboardPage: React.FC = () => {
         {/* ============================================================ */}
         <header className="md:hidden flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-11 h-11 rounded-full bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-sm flex items-center justify-center shrink-0 shadow-xs"
-              aria-hidden="true"
+            <Link
+              to="/app/profile"
+              aria-label="Open your profile and edit profile picture"
+              className="rounded-full shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0046AD] active:scale-95 transition-transform"
             >
-              {initials}
-            </div>
+              <UserAvatar
+                firstName={user.firstName}
+                lastName={user.lastName}
+                avatarUrl={user.avatarUrl}
+                alt={`${fullName} profile picture`}
+                className="w-11 h-11 rounded-full bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-sm shadow-xs"
+              />
+            </Link>
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {greeting}

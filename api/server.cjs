@@ -1084,6 +1084,17 @@ var MIGRATIONS = [
         ADD CONSTRAINT webauthn_challenges_purpose_check
         CHECK (purpose IN ('REGISTRATION', 'AUTHENTICATION', 'STEP_UP'));
     `
+  },
+  {
+    version: "0015",
+    name: "user_profile_avatar",
+    sql: `
+      -- 45. Customer / Staff Profile Avatar (validated raster binary stored in PostgreSQL)
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS avatar_data BYTEA,
+        ADD COLUMN IF NOT EXISTS avatar_mime_type TEXT,
+        ADD COLUMN IF NOT EXISTS avatar_updated_at TIMESTAMPTZ;
+    `
   }
 ];
 var MIGRATION_ADVISORY_LOCK_ID = 88240101;
@@ -2301,6 +2312,8 @@ function mapUserRow(row) {
     passwordHash: row.password_hash,
     passcodeHash: row.passcode_hash ?? null,
     passcodeUpdatedAt: toIso(row.passcode_updated_at),
+    avatarMimeType: row.avatar_mime_type ?? null,
+    avatarUpdatedAt: toIso(row.avatar_updated_at),
     accountType,
     status: row.status,
     roles,
@@ -2363,6 +2376,7 @@ var UserStore = class _UserStore {
     this.passwordResetTokens = /* @__PURE__ */ new Map();
     this.emailVerificationTokens = /* @__PURE__ */ new Map();
     this.staffInvitations = /* @__PURE__ */ new Map();
+    this.avatars = /* @__PURE__ */ new Map();
     this.seededMemory = false;
     // Test-only hooks (strictly ignored when NODE_ENV === 'production')
     this.testSessionDbError = null;
@@ -2911,6 +2925,129 @@ var UserStore = class _UserStore {
     user.updatedAt = nowIso;
     await this.recordSecurityEvent("PROFILE_UPDATED", userId, userId, ipAddress, userAgent);
     return this.toPublicProfile(user);
+  }
+  async setAvatar(userId, data, mimeType, ipAddress, userAgent) {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new Error("User not found");
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    if (isDatabaseConfigured()) {
+      const updated = await withTransaction(async (client) => {
+        const res = await client.query(
+          `UPDATE users
+             SET avatar_data = $2,
+                 avatar_mime_type = $3,
+                 avatar_updated_at = $4,
+                 updated_at = $4
+           WHERE id = $1
+           RETURNING id, first_name, last_name, email, phone, country, country_code,
+                     timezone, locale, password_hash, passcode_hash, passcode_updated_at,
+                     avatar_mime_type, avatar_updated_at, account_type, status, roles,
+                     permissions, failed_login_attempts, locked_until, email_verified_at,
+                     phone_verified_at, last_login_at, last_password_change_at,
+                     terms_accepted_at, terms_version, invited_by, invited_at,
+                     suspended_at, suspended_by, suspension_reason, deactivated_at,
+                     deactivated_by, deactivation_reason, created_at, updated_at`,
+          [userId, data, mimeType, nowIso]
+        );
+        if (!res.rows[0]) {
+          throw new Error("User not found");
+        }
+        await this.insertSecurityEventWithClient(
+          client,
+          "PROFILE_UPDATED",
+          userId,
+          userId,
+          ipAddress,
+          userAgent,
+          { field: "avatar", action: "updated" }
+        );
+        return mapUserRow(res.rows[0]);
+      });
+      return this.toPublicProfile(updated);
+    }
+    this.avatars.set(userId, { data, mimeType, updatedAt: nowIso });
+    user.avatarMimeType = mimeType;
+    user.avatarUpdatedAt = nowIso;
+    user.updatedAt = nowIso;
+    await this.recordSecurityEvent("PROFILE_UPDATED", userId, userId, ipAddress, userAgent, {
+      field: "avatar",
+      action: "updated"
+    });
+    return this.toPublicProfile(user);
+  }
+  async removeAvatar(userId, ipAddress, userAgent) {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new Error("User not found");
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    if (isDatabaseConfigured()) {
+      const updated = await withTransaction(async (client) => {
+        const res = await client.query(
+          `UPDATE users
+             SET avatar_data = NULL,
+                 avatar_mime_type = NULL,
+                 avatar_updated_at = NULL,
+                 updated_at = $2
+           WHERE id = $1
+           RETURNING id, first_name, last_name, email, phone, country, country_code,
+                     timezone, locale, password_hash, passcode_hash, passcode_updated_at,
+                     avatar_mime_type, avatar_updated_at, account_type, status, roles,
+                     permissions, failed_login_attempts, locked_until, email_verified_at,
+                     phone_verified_at, last_login_at, last_password_change_at,
+                     terms_accepted_at, terms_version, invited_by, invited_at,
+                     suspended_at, suspended_by, suspension_reason, deactivated_at,
+                     deactivated_by, deactivation_reason, created_at, updated_at`,
+          [userId, nowIso]
+        );
+        if (!res.rows[0]) {
+          throw new Error("User not found");
+        }
+        await this.insertSecurityEventWithClient(
+          client,
+          "PROFILE_UPDATED",
+          userId,
+          userId,
+          ipAddress,
+          userAgent,
+          { field: "avatar", action: "removed" }
+        );
+        return mapUserRow(res.rows[0]);
+      });
+      return this.toPublicProfile(updated);
+    }
+    this.avatars.delete(userId);
+    user.avatarMimeType = null;
+    user.avatarUpdatedAt = null;
+    user.updatedAt = nowIso;
+    await this.recordSecurityEvent("PROFILE_UPDATED", userId, userId, ipAddress, userAgent, {
+      field: "avatar",
+      action: "removed"
+    });
+    return this.toPublicProfile(user);
+  }
+  async getAvatar(userId) {
+    if (isDatabaseConfigured()) {
+      const res = await query(
+        `SELECT avatar_data, avatar_mime_type, avatar_updated_at
+           FROM users
+          WHERE id = $1
+          LIMIT 1`,
+        [userId]
+      );
+      const row = res.rows[0];
+      if (!row || !row.avatar_data || !row.avatar_mime_type) {
+        return null;
+      }
+      return {
+        data: Buffer.isBuffer(row.avatar_data) ? row.avatar_data : Buffer.from(row.avatar_data),
+        mimeType: row.avatar_mime_type,
+        updatedAt: toIso(row.avatar_updated_at) || (/* @__PURE__ */ new Date()).toISOString()
+      };
+    }
+    return this.avatars.get(userId) ?? null;
   }
   async changePassword(userId, currentPassword, newPassword, currentSessionId, ipAddress, userAgent) {
     const user = await this.findById(userId);
@@ -5784,6 +5921,7 @@ var UserStore = class _UserStore {
       phoneVerified: Boolean(user.phoneVerifiedAt),
       hasPasscode: Boolean(user.passcodeHash),
       ...hasBiometrics !== void 0 ? { hasBiometrics } : {},
+      avatarUrl: user.avatarUpdatedAt ? `/api/auth/profile/avatar?v=${encodeURIComponent(user.avatarUpdatedAt)}` : null,
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt
     };
@@ -11760,6 +11898,119 @@ authRouter.patch("/profile", requireAuth, async (req, res, next) => {
       success: true,
       message: "Profile updated successfully.",
       data: updatedProfile ? { ...updatedProfile, hasBiometrics } : updatedProfile,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+var ALLOWED_AVATAR_MIME_TYPES = /* @__PURE__ */ new Set(["image/jpeg", "image/png", "image/webp"]);
+var MAX_AVATAR_BYTES = 350 * 1024;
+function matchesRasterMagicBytes(buf, mimeType) {
+  if (buf.length < 12) return false;
+  if (mimeType === "image/jpeg") {
+    return buf[0] === 255 && buf[1] === 216 && buf[2] === 255;
+  }
+  if (mimeType === "image/png") {
+    return buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71 && buf[4] === 13 && buf[5] === 10 && buf[6] === 26 && buf[7] === 10;
+  }
+  if (mimeType === "image/webp") {
+    return buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP";
+  }
+  return false;
+}
+authRouter.get("/profile/avatar", requireAuth, async (req, res, next) => {
+  try {
+    if (!req.user) {
+      throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+    }
+    const avatar = await userStore.getAvatar(req.user.id);
+    if (!avatar || !ALLOWED_AVATAR_MIME_TYPES.has(avatar.mimeType)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Content-Type", avatar.mimeType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Disposition", "inline");
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.status(200).send(avatar.data);
+  } catch (error) {
+    next(error);
+  }
+});
+authRouter.put("/profile/avatar", requireAuth, async (req, res, next) => {
+  try {
+    if (!req.user) {
+      throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+    }
+    const { imageBase64, mimeType } = req.body ?? {};
+    if (typeof mimeType !== "string" || !ALLOWED_AVATAR_MIME_TYPES.has(mimeType.trim().toLowerCase())) {
+      throw new AppError(
+        "Profile picture must be a JPEG, PNG, or WebP image.",
+        400,
+        "INVALID_AVATAR_TYPE"
+      );
+    }
+    const normalizedMime = mimeType.trim().toLowerCase();
+    if (typeof imageBase64 !== "string" || imageBase64.trim().length === 0) {
+      throw new AppError("Image payload is required.", 400, "INVALID_AVATAR_PAYLOAD");
+    }
+    const cleanedBase64 = imageBase64.trim().replace(/^data:image\/[a-z0-9.+-]+;base64,/i, "");
+    if (!/^[A-Za-z0-9+/]+=*$/.test(cleanedBase64) || cleanedBase64.length > 52e4) {
+      throw new AppError(
+        "Profile picture is invalid or exceeds the maximum supported file size.",
+        400,
+        "INVALID_AVATAR_PAYLOAD"
+      );
+    }
+    const decoded = Buffer.from(cleanedBase64, "base64");
+    if (decoded.length === 0 || decoded.length > MAX_AVATAR_BYTES) {
+      throw new AppError(
+        "Profile picture must be 350 KB or smaller after compression.",
+        400,
+        "AVATAR_TOO_LARGE"
+      );
+    }
+    if (!matchesRasterMagicBytes(decoded, normalizedMime)) {
+      throw new AppError(
+        "Uploaded file content does not match a supported JPEG, PNG, or WebP image.",
+        400,
+        "INVALID_AVATAR_CONTENT"
+      );
+    }
+    const clientIp = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers["user-agent"];
+    const updatedProfile = await userStore.setAvatar(
+      req.user.id,
+      decoded,
+      normalizedMime,
+      clientIp,
+      userAgent
+    );
+    const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
+    res.json({
+      success: true,
+      message: "Profile picture updated successfully.",
+      data: { ...updatedProfile, hasBiometrics },
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+authRouter.delete("/profile/avatar", requireAuth, async (req, res, next) => {
+  try {
+    if (!req.user) {
+      throw new AppError("Unauthorized", 401, "UNAUTHORIZED");
+    }
+    const clientIp = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers["user-agent"];
+    const updatedProfile = await userStore.removeAvatar(req.user.id, clientIp, userAgent);
+    const hasBiometrics = await webauthnStore.hasUserCredentials(req.user.id);
+    res.json({
+      success: true,
+      message: "Profile picture removed.",
+      data: { ...updatedProfile, hasBiometrics },
       timestamp: (/* @__PURE__ */ new Date()).toISOString()
     });
   } catch (error) {

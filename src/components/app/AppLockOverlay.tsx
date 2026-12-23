@@ -22,6 +22,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { BrandLogo } from '../ui/BrandLogo';
 import { PasscodeInput } from '../ui/PasscodeInput';
 import { Button } from '../ui/Button';
+import { UserAvatar } from '../ui/UserAvatar';
 
 function maskEmailAddress(email: string): string {
   const [local, domain] = email.split('@');
@@ -138,8 +139,6 @@ export const AppLockOverlay: React.FC = () => {
     }
   };
 
-  const initials = `${user.firstName?.[0] || ''}${user.lastName?.[0] || ''}`.toUpperCase() || 'BF';
-
   return (
     <div
       role="dialog"
@@ -157,9 +156,12 @@ export const AppLockOverlay: React.FC = () => {
         <div className="bg-white dark:bg-[#0C172B] rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 space-y-6">
           {/* Identity Summary */}
           <div className="text-center space-y-2.5">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-lg flex items-center justify-center shadow-sm">
-              {initials}
-            </div>
+            <UserAvatar
+              firstName={user.firstName}
+              lastName={user.lastName}
+              avatarUrl={user.avatarUrl}
+              className="w-14 h-14 mx-auto rounded-2xl bg-[#001B40] dark:bg-[#0046AD] text-white font-display font-bold text-lg shadow-sm"
+            />
             <div>
               <h1
                 id="app-lock-title"

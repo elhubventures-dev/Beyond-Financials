@@ -982,6 +982,17 @@ export const MIGRATIONS: readonly Migration[] = [
         CHECK (purpose IN ('REGISTRATION', 'AUTHENTICATION', 'STEP_UP'));
     `,
   },
+  {
+    version: '0015',
+    name: 'user_profile_avatar',
+    sql: `
+      -- 45. Customer / Staff Profile Avatar (validated raster binary stored in PostgreSQL)
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS avatar_data BYTEA,
+        ADD COLUMN IF NOT EXISTS avatar_mime_type TEXT,
+        ADD COLUMN IF NOT EXISTS avatar_updated_at TIMESTAMPTZ;
+    `,
+  },
 ];
 
 // Advisory lock key reserved for Beyond Financials schema migrations

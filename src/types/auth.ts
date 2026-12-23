@@ -79,6 +79,7 @@ export interface UserProfile {
   phoneVerified: boolean;
   hasPasscode?: boolean;
   hasBiometrics?: boolean;
+  avatarUrl?: string | null;
   lastLoginAt: string | null;
   createdAt: string;
 }

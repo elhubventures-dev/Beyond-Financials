@@ -62,6 +62,8 @@ interface UserRow {
   password_hash: string;
   passcode_hash?: string | null;
   passcode_updated_at?: Date | string | null;
+  avatar_mime_type?: string | null;
+  avatar_updated_at?: Date | string | null;
   account_type?: string | null;
   status: string;
   roles: string[];
@@ -201,6 +203,8 @@ function mapUserRow(row: UserRow): UserEntity {
     passwordHash: row.password_hash,
     passcodeHash: row.passcode_hash ?? null,
     passcodeUpdatedAt: toIso(row.passcode_updated_at),
+    avatarMimeType: row.avatar_mime_type ?? null,
+    avatarUpdatedAt: toIso(row.avatar_updated_at),
     accountType,
     status: row.status as UserStatus,
     roles,
@@ -265,6 +269,7 @@ export class UserStore {
   private passwordResetTokens: Map<string, PasswordResetRecord> = new Map();
   private emailVerificationTokens: Map<string, EmailVerificationRecord> = new Map();
   private staffInvitations: Map<string, StaffInvitationEntity> = new Map();
+  private avatars: Map<string, { data: Buffer; mimeType: string; updatedAt: string }> = new Map();
   private seededMemory = false;
 
   // Advisory lock reserved for transactional staff lifecycle / last-SUPER_ADMIN invariants
@@ -923,6 +928,157 @@ export class UserStore {
 
     await this.recordSecurityEvent('PROFILE_UPDATED', userId, userId, ipAddress, userAgent);
     return this.toPublicProfile(user);
+  }
+
+  public async setAvatar(
+    userId: string,
+    data: Buffer,
+    mimeType: string,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<UserProfile> {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (isDatabaseConfigured()) {
+      const updated = await withTransaction(async (client) => {
+        const res = await client.query<UserRow>(
+          `UPDATE users
+             SET avatar_data = $2,
+                 avatar_mime_type = $3,
+                 avatar_updated_at = $4,
+                 updated_at = $4
+           WHERE id = $1
+           RETURNING id, first_name, last_name, email, phone, country, country_code,
+                     timezone, locale, password_hash, passcode_hash, passcode_updated_at,
+                     avatar_mime_type, avatar_updated_at, account_type, status, roles,
+                     permissions, failed_login_attempts, locked_until, email_verified_at,
+                     phone_verified_at, last_login_at, last_password_change_at,
+                     terms_accepted_at, terms_version, invited_by, invited_at,
+                     suspended_at, suspended_by, suspension_reason, deactivated_at,
+                     deactivated_by, deactivation_reason, created_at, updated_at`,
+          [userId, data, mimeType, nowIso]
+        );
+        if (!res.rows[0]) {
+          throw new Error('User not found');
+        }
+        await this.insertSecurityEventWithClient(
+          client,
+          'PROFILE_UPDATED',
+          userId,
+          userId,
+          ipAddress,
+          userAgent,
+          { field: 'avatar', action: 'updated' }
+        );
+        return mapUserRow(res.rows[0]);
+      });
+
+      return this.toPublicProfile(updated);
+    }
+
+    this.avatars.set(userId, { data, mimeType, updatedAt: nowIso });
+    user.avatarMimeType = mimeType;
+    user.avatarUpdatedAt = nowIso;
+    user.updatedAt = nowIso;
+    await this.recordSecurityEvent('PROFILE_UPDATED', userId, userId, ipAddress, userAgent, {
+      field: 'avatar',
+      action: 'updated',
+    });
+    return this.toPublicProfile(user);
+  }
+
+  public async removeAvatar(
+    userId: string,
+    ipAddress?: string,
+    userAgent?: string
+  ): Promise<UserProfile> {
+    const user = await this.findById(userId);
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (isDatabaseConfigured()) {
+      const updated = await withTransaction(async (client) => {
+        const res = await client.query<UserRow>(
+          `UPDATE users
+             SET avatar_data = NULL,
+                 avatar_mime_type = NULL,
+                 avatar_updated_at = NULL,
+                 updated_at = $2
+           WHERE id = $1
+           RETURNING id, first_name, last_name, email, phone, country, country_code,
+                     timezone, locale, password_hash, passcode_hash, passcode_updated_at,
+                     avatar_mime_type, avatar_updated_at, account_type, status, roles,
+                     permissions, failed_login_attempts, locked_until, email_verified_at,
+                     phone_verified_at, last_login_at, last_password_change_at,
+                     terms_accepted_at, terms_version, invited_by, invited_at,
+                     suspended_at, suspended_by, suspension_reason, deactivated_at,
+                     deactivated_by, deactivation_reason, created_at, updated_at`,
+          [userId, nowIso]
+        );
+        if (!res.rows[0]) {
+          throw new Error('User not found');
+        }
+        await this.insertSecurityEventWithClient(
+          client,
+          'PROFILE_UPDATED',
+          userId,
+          userId,
+          ipAddress,
+          userAgent,
+          { field: 'avatar', action: 'removed' }
+        );
+        return mapUserRow(res.rows[0]);
+      });
+
+      return this.toPublicProfile(updated);
+    }
+
+    this.avatars.delete(userId);
+    user.avatarMimeType = null;
+    user.avatarUpdatedAt = null;
+    user.updatedAt = nowIso;
+    await this.recordSecurityEvent('PROFILE_UPDATED', userId, userId, ipAddress, userAgent, {
+      field: 'avatar',
+      action: 'removed',
+    });
+    return this.toPublicProfile(user);
+  }
+
+  public async getAvatar(
+    userId: string
+  ): Promise<{ data: Buffer; mimeType: string; updatedAt: string } | null> {
+    if (isDatabaseConfigured()) {
+      const res = await query<{
+        avatar_data: Buffer | null;
+        avatar_mime_type: string | null;
+        avatar_updated_at: Date | string | null;
+      }>(
+        `SELECT avatar_data, avatar_mime_type, avatar_updated_at
+           FROM users
+          WHERE id = $1
+          LIMIT 1`,
+        [userId]
+      );
+      const row = res.rows[0];
+      if (!row || !row.avatar_data || !row.avatar_mime_type) {
+        return null;
+      }
+      return {
+        data: Buffer.isBuffer(row.avatar_data) ? row.avatar_data : Buffer.from(row.avatar_data),
+        mimeType: row.avatar_mime_type,
+        updatedAt: toIso(row.avatar_updated_at) || new Date().toISOString(),
+      };
+    }
+
+    return this.avatars.get(userId) ?? null;
   }
 
   public async changePassword(
@@ -4367,6 +4523,9 @@ export class UserStore {
       phoneVerified: Boolean(user.phoneVerifiedAt),
       hasPasscode: Boolean(user.passcodeHash),
       ...(hasBiometrics !== undefined ? { hasBiometrics } : {}),
+      avatarUrl: user.avatarUpdatedAt
+        ? `/api/auth/profile/avatar?v=${encodeURIComponent(user.avatarUpdatedAt)}`
+        : null,
       lastLoginAt: user.lastLoginAt,
       createdAt: user.createdAt,
     };
