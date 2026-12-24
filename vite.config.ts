@@ -21,6 +21,7 @@ export default defineConfig(() => {
           'icon-512.png',
           'pwa-maskable-512x512.png',
           'theme-init.js',
+          'assets/aistudio/Beyond_Financials_Splash_Screen_69c0099c.png',
         ],
         manifest: {
           id: '/app',
@@ -29,7 +30,7 @@ export default defineConfig(() => {
           description:
             'Customer web portal for Beyond Financials digital wallets, savings vaults, loans, bill payments, and account statements.',
           theme_color: '#001B40',
-          background_color: '#001B40',
+          background_color: '#020E30',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/app',
@@ -64,6 +65,20 @@ export default defineConfig(() => {
           // Never intercept API routes or cache authenticated financial API responses
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/aistudio\/Beyond_Financials_Splash_Screen_69c0099c\.png$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'pwa-splash-cache',
+                expiration: {
+                  maxEntries: 2,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

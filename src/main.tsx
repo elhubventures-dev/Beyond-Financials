@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { PwaSplashScreen } from './components/pwa/PwaSplashScreen.tsx';
 import { RouterProvider } from './router/Router.tsx';
 import { AuthProvider } from './providers/AuthProvider.tsx';
 import { ThemeProvider } from './providers/ThemeProvider.tsx';
@@ -25,6 +26,7 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider>
       <RouterProvider>
         <AuthProvider>
+          <PwaSplashScreen />
           <App />
         </AuthProvider>
       </RouterProvider>

@@ -2,7 +2,7 @@
 <html lang="en" class="h-full scroll-smooth">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Beyond Financials | Digital Financial Platform for Nigeria</title>
     <meta name="description" content="Manage digital wallets, goal savings vaults, structured loans, bill payments, and wealth tools in one secure financial platform for Nigeria." />
     <meta name="keywords" content="Beyond Financials, digital wallet Nigeria, savings vaults, personal loans, utility bill payments, bank payouts, wealth management Nigeria" />
@@ -30,6 +30,8 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-startup-image" href="/assets/aistudio/Beyond_Financials_Splash_Screen_69c0099c.png" />
+    <link rel="preload" as="image" href="/assets/aistudio/Beyond_Financials_Splash_Screen_69c0099c.png" fetchpriority="high" />
     <meta name="theme-color" content="#001B40" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -41,10 +43,19 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-    <!-- Prevent theme flash (FOUC) before React mounts -->
+    <!-- Prevent theme flash (FOUC) & activate instant PWA launch splash before React mounts -->
     <script src="/theme-init.js"></script>
   </head>
   <body class="h-full bg-slate-50 dark:bg-[#060D1B] text-slate-900 dark:text-slate-100 antialiased font-sans selection:bg-amber-400 selection:text-slate-900 transition-colors duration-200">
+    <!-- Pre-React PWA Splash Cover (hidden by default; shown immediately only on standalone PWA launch) -->
+    <div id="bf-pwa-splash" hidden aria-hidden="true">
+      <img
+        src="/assets/aistudio/Beyond_Financials_Splash_Screen_69c0099c.png"
+        alt="Beyond Financials"
+        decoding="sync"
+        fetchpriority="high"
+      />
+    </div>
     <div id="root" class="min-h-full flex flex-col"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

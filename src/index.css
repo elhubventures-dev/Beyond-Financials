@@ -456,6 +456,44 @@
 }
 
 /* ============================================================================
+ * PWA Cold-Launch Splash Screen (Zero-Flash Pre-React Cover)
+ * ============================================================================ */
+#bf-pwa-splash {
+  display: none;
+}
+
+html.bf-pwa-splash-active {
+  overflow: hidden;
+  background-color: #020e30;
+}
+
+html.bf-pwa-splash-active #bf-pwa-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, #07225f 0%, #020e30 72%, #010920 100%);
+  overflow: hidden;
+}
+
+html.bf-pwa-splash-active #bf-pwa-splash img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
+  pointer-events: none;
+}
+
+@media (min-width: 640px) {
+  html.bf-pwa-splash-active #bf-pwa-splash img {
+    object-fit: contain;
+  }
+}
+
+/* ============================================================================
  * Print Stylesheet for Official Monthly Wallet & Credit Facility Statements
  * ============================================================================ */
 @media print {
