@@ -12,6 +12,7 @@ export interface PageHeaderProps {
     label: string;
   };
   actions?: React.ReactNode;
+  actionsClassName?: string;
   className?: string;
 }
 
@@ -22,6 +23,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   badge,
   backLink,
   actions,
+  actionsClassName,
   className = '',
 }) => {
   return (
@@ -60,7 +62,9 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       </div>
 
       {actions && (
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div
+          className={`${actionsClassName ?? 'flex'} flex-wrap items-center gap-2.5 shrink-0`}
+        >
           {actions}
         </div>
       )}

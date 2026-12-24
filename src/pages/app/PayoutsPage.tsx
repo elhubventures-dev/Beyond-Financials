@@ -202,8 +202,20 @@ export const PayoutsPage: React.FC = () => {
   );
 
   const accountHolderName = user ? `${user.firstName} ${user.lastName}`.trim() : 'Account Holder';
-  const wallet = walletOverview?.wallet;
   const hasHistoryFilters = statusFilter !== 'ALL' || historySearch.trim().length > 0;
+
+  const railStatusBanner = railStatus ? (
+    <AlertBanner
+      variant={railStatus.externalFundingEnabled ? 'info' : 'warning'}
+      title={
+        railStatus.externalFundingEnabled
+          ? `Settlement Rail Connected (${railStatus.provider.toUpperCase()}) · Treasury Payout Oversight`
+          : 'External Settlement Rail: Treasury-Managed Pre-Launch Queue'
+      }
+    >
+      {railStatus.notice}
+    </AlertBanner>
+  ) : null;
 
   return (
     <AppShell activeTab="payouts">
@@ -212,6 +224,7 @@ export const PayoutsPage: React.FC = () => {
           eyebrow="Treasury-Reviewed Bank Withdrawals"
           title="External Bank Payouts"
           subtitle="Queue Nigerian bank withdrawals backed by suspense custody and track Treasury settlement references."
+          actionsClassName="hidden lg:flex"
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Link
@@ -263,63 +276,114 @@ export const PayoutsPage: React.FC = () => {
           </AlertBanner>
         )}
 
-        {/* Authoritative Settlement Rail Status Banner */}
-        {railStatus && (
-          <AlertBanner
-            variant={railStatus.externalFundingEnabled ? 'info' : 'warning'}
-            title={
-              railStatus.externalFundingEnabled
-                ? `Settlement Rail Connected (${railStatus.provider.toUpperCase()}) · Treasury Payout Oversight`
-                : 'External Settlement Rail: Treasury-Managed Pre-Launch Queue'
-            }
-          >
-            {railStatus.notice}
-          </AlertBanner>
-        )}
-
         {isLoading ? (
-          <Card padding="lg">
-            <LoadingState label="Loading external bank payout rail and wallet overview..." />
-          </Card>
+          <>
+            {railStatusBanner}
+            <Card padding="lg">
+              <LoadingState label="Loading external bank payout rail and wallet overview..." />
+            </Card>
+          </>
         ) : !walletOverview?.wallet ? (
           /* Wallet Prerequisite Gate */
-          <Card padding="lg" className="max-w-2xl mx-auto text-center space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/70 text-[#0046AD] dark:text-blue-400 flex items-center justify-center mx-auto">
-              <Building2 className="w-7 h-7" aria-hidden="true" />
-            </div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#001B40] dark:text-white">
-              Activate Your NGN Wallet First
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
-              Complete Tier 1 KYC and activate your Beyond Financials NGN ledger wallet before
-              queuing external Nigerian bank payout requests.
-            </p>
-            <div className="pt-2">
-              <Link
-                to="/app/wallet"
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0046AD] hover:bg-[#00388A] text-white text-sm font-bold transition-colors"
-              >
-                <span>Open Wallet &amp; Activation</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-          </Card>
-        ) : (
-          /* Active Payouts Workspace */
           <>
-            {/* Top Summary Strip: Wallet Balance, Pending Treasury Queue, Settlement Tariff */}
-            <PayoutsWorkspaceKpiGrid
-              walletOverview={walletOverview}
-              railStatus={railStatus}
-              queueSummary={queueSummary}
-            />
+            {railStatusBanner}
+            <Card padding="lg" className="max-w-2xl mx-auto text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/70 text-[#0046AD] dark:text-blue-400 flex items-center justify-center mx-auto">
+                <Building2 className="w-7 h-7" aria-hidden="true" />
+              </div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#001B40] dark:text-white">
+                Activate Your NGN Wallet First
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-lg mx-auto">
+                Complete Tier 1 KYC and activate your Beyond Financials NGN ledger wallet before
+                queuing external Nigerian bank payout requests.
+              </p>
+              <div className="pt-2">
+                <Link
+                  to="/app/wallet"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#0046AD] hover:bg-[#00388A] text-white text-sm font-bold transition-colors"
+                >
+                  <span>Open Wallet &amp; Activation</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </Card>
+          </>
+        ) : (
+          /* Active Payouts Workspace
+             Mobile order: Available NGN Balance -> New Bank Payout / Payout Requests -> Secondary KPIs -> Rail Notice
+             Desktop (lg+) order: Rail Notice -> 3-card KPI Strip -> New Bank Payout / Payout Requests */
+          <div className="flex flex-col gap-6">
+            {/* Authoritative Settlement Rail Status Banner: Top on desktop, bottom on mobile */}
+            {railStatusBanner && <div className="order-4 lg:order-1">{railStatusBanner}</div>}
 
-            {/* Primary Workspace Tabs */}
+            {/* Desktop Top Summary Strip: Wallet Balance, Pending Treasury Queue, Settlement Tariff */}
+            <div className="hidden lg:block lg:order-2">
+              <PayoutsWorkspaceKpiGrid
+                walletOverview={walletOverview}
+                railStatus={railStatus}
+                queueSummary={queueSummary}
+              />
+            </div>
+
+            {/* Mobile Primary Balance Card: First under page header */}
+            <div className="lg:hidden order-1">
+              <StatCard
+                tone="brand"
+                label="Available NGN Balance"
+                value={formatKoboToNgn(walletOverview.availableBalanceKobo)}
+                badge={
+                  <Badge variant="blue" size="sm">
+                    {formatTierShort(walletOverview.kycTier)}
+                  </Badge>
+                }
+                icon={<Wallet />}
+                subtext={`Daily remaining: ${formatKoboToNgn(walletOverview.dailyOutgoingRemainingKobo)}`}
+              />
+            </div>
+
+            {/* Mobile Secondary KPI Cards: Below payout workspace */}
             <div
-              role="tablist"
-              aria-label="External bank payout sections"
-              className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#081020] border border-slate-200/80 dark:border-slate-800"
+              className="lg:hidden order-3 grid grid-cols-1 sm:grid-cols-2 gap-4"
+              aria-label="Additional payout overview metrics"
             >
+              <StatCard
+                tone="default"
+                label="Pending Treasury Queue"
+                value={formatKoboToNgn(queueSummary.pendingHoldKobo)}
+                badge={
+                  <Badge variant={queueSummary.pendingCount > 0 ? 'amber' : 'slate'} size="sm">
+                    {queueSummary.pendingCount} pending
+                  </Badge>
+                }
+                icon={<Clock />}
+                subtext={`${queueSummary.settledCount} settled · ${queueSummary.rejectedCount} rejected`}
+              />
+
+              <StatCard
+                tone="default"
+                label="External Payout Tariff"
+                value={
+                  railStatus ? formatKoboToNgn(railStatus.externalPayoutFeeKobo) : 'Unavailable'
+                }
+                badge={
+                  <Badge variant="slate" size="sm">
+                    Authoritative
+                  </Badge>
+                }
+                icon={<Landmark />}
+                subtext={`Single-tx max: ${formatNgnAmount(walletOverview.kycLimits.singleTransactionLimitNgn)}`}
+              />
+            </div>
+
+            {/* Single-Mounted Payout Workspace: Directly below Available Balance on mobile, below KPI strip on desktop */}
+            <div className="order-2 lg:order-3 space-y-6">
+              {/* Primary Workspace Tabs */}
+              <div
+                role="tablist"
+                aria-label="External bank payout sections"
+                className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#081020] border border-slate-200/80 dark:border-slate-800"
+              >
               <button
                 type="button"
                 role="tab"
@@ -600,7 +664,8 @@ export const PayoutsPage: React.FC = () => {
                 )}
               </Card>
             )}
-          </>
+            </div>
+          </div>
         )}
       </div>
 
