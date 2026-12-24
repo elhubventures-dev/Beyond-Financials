@@ -4,11 +4,10 @@ import { useTheme } from '../../providers/ThemeProvider';
 
 export const PWA_SPLASH_IMAGE_SRC =
   '/assets/aistudio/Beyond_Financials_Splash_Screen_69c0099c.png';
-export const PWA_SPLASH_SESSION_KEY = 'bf-pwa-splash-shown';
 
-const MIN_SPLASH_MS = 1400;
-const REDUCED_MOTION_SPLASH_MS = 350;
-const MAX_SPLASH_WAIT_MS = 2600;
+const MIN_SPLASH_MS = 1800;
+const REDUCED_MOTION_SPLASH_MS = 450;
+const MAX_SPLASH_WAIT_MS = 3200;
 const FADE_DURATION_MS = 450;
 
 export function isPwaStandaloneMode(): boolean {
@@ -25,20 +24,10 @@ export function isPwaStandaloneMode(): boolean {
 export function shouldShowPwaSplash(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
 
-  if (document.documentElement.classList.contains('bf-pwa-splash-active')) {
-    return true;
-  }
+  const disableSplash = /(?:^\?|&)splash=0(?:&|$)/.test(window.location.search);
+  if (disableSplash) return false;
 
-  const forceSplash = /(?:^\?|&)splash=1(?:&|$)/.test(window.location.search);
-  if (forceSplash) return true;
-
-  if (!isPwaStandaloneMode()) return false;
-
-  try {
-    return window.sessionStorage.getItem(PWA_SPLASH_SESSION_KEY) !== '1';
-  } catch {
-    return true;
-  }
+  return true;
 }
 
 function cleanupStaticSplash(resolvedTheme: 'light' | 'dark') {
@@ -55,27 +44,40 @@ function cleanupStaticSplash(resolvedTheme: 'light' | 'dark') {
 }
 
 /**
- * Full-screen PWA cold-launch splash screen displaying the Beyond Financials brand artwork.
- * Coordinates seamlessly with the pre-React `#bf-pwa-splash` node so installed PWAs launch
- * with zero white/dark flash, hold briefly while session hydration finishes, and fade out smoothly.
+ * Full-screen PWA launch splash screen displaying the Beyond Financials brand artwork.
+ * Coordinates seamlessly with the pre-React `#bf-pwa-splash` node so both installed PWAs
+ * and initial browser/mobile app launches show the splash screen with zero blank flash,
+ * hold briefly until the artwork is painted and session hydration settles, then fade out smoothly.
  */
 export const PwaSplashScreen: React.FC = () => {
   const { isLoading: isAuthLoading } = useAuth();
   const { resolvedTheme } = useTheme();
   const [visible, setVisible] = useState<boolean>(() => shouldShowPwaSplash());
   const [exiting, setExiting] = useState<boolean>(false);
+  const [imageReady, setImageReady] = useState<boolean>(false);
   const [minElapsed, setMinElapsed] = useState<boolean>(false);
   const [maxElapsed, setMaxElapsed] = useState<boolean>(false);
   const mountedAtRef = useRef<number>(Date.now());
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const resolvedThemeRef = useRef(resolvedTheme);
   resolvedThemeRef.current = resolvedTheme;
 
   // Hand off seamlessly from the pre-React static splash element to the React overlay
   useLayoutEffect(() => {
-    if (!visible || typeof document === 'undefined') return;
+    if (typeof document === 'undefined') return;
+    if (!visible) {
+      cleanupStaticSplash(resolvedThemeRef.current);
+      return;
+    }
+
+    document.documentElement.classList.add('bf-pwa-splash-active');
     const staticSplash = document.getElementById('bf-pwa-splash');
     if (staticSplash) {
       staticSplash.setAttribute('hidden', '');
+    }
+
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImageReady(true);
     }
   }, [visible]);
 
@@ -117,18 +119,13 @@ export const PwaSplashScreen: React.FC = () => {
     };
   }, [visible]);
 
-  // Trigger fade-out once minimum reveal time has elapsed and auth hydration is settled (or ceiling reached)
+  // Trigger fade-out once minimum reveal time + image paint + auth hydration settle (or ceiling reached)
   useEffect(() => {
     if (!visible || exiting) return;
-    if ((!isAuthLoading && minElapsed) || maxElapsed) {
-      try {
-        window.sessionStorage.setItem(PWA_SPLASH_SESSION_KEY, '1');
-      } catch {
-        // Ignore restricted storage mode
-      }
+    if ((!isAuthLoading && minElapsed && imageReady) || maxElapsed) {
       setExiting(true);
     }
-  }, [visible, exiting, isAuthLoading, minElapsed, maxElapsed]);
+  }, [visible, exiting, isAuthLoading, minElapsed, imageReady, maxElapsed]);
 
   // Unmount after fade-out completes and restore theme-color + scroll
   useEffect(() => {
@@ -139,7 +136,7 @@ export const PwaSplashScreen: React.FC = () => {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const fadeMs = prefersReducedMotion ? 120 : FADE_DURATION_MS;
+    const fadeMs = prefersReducedMotion ? 150 : FADE_DURATION_MS;
     const finishTimer = window.setTimeout(() => {
       cleanupStaticSplash(resolvedThemeRef.current);
       setVisible(false);
@@ -147,13 +144,6 @@ export const PwaSplashScreen: React.FC = () => {
 
     return () => window.clearTimeout(finishTimer);
   }, [exiting]);
-
-  // Safety cleanup on unmount
-  useEffect(() => {
-    return () => {
-      cleanupStaticSplash(resolvedThemeRef.current);
-    };
-  }, []);
 
   if (!visible) {
     return null;
@@ -170,11 +160,13 @@ export const PwaSplashScreen: React.FC = () => {
       }`}
     >
       <img
+        ref={imgRef}
         src={PWA_SPLASH_IMAGE_SRC}
         alt="Beyond Financials — Your All-in-One Digital Financial Platform"
         decoding="sync"
         fetchPriority="high"
         draggable={false}
+        onLoad={() => setImageReady(true)}
         onError={() => {
           cleanupStaticSplash(resolvedThemeRef.current);
           setVisible(false);

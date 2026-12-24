@@ -15,22 +15,13 @@
       root.style.colorScheme = 'light';
     }
 
-    // Activate zero-flash PWA launch splash screen when opened as an installed PWA
-    var isStandalone =
-      (window.matchMedia &&
-        (window.matchMedia('(display-mode: standalone)').matches ||
-          window.matchMedia('(display-mode: fullscreen)').matches ||
-          window.matchMedia('(display-mode: minimal-ui)').matches)) ||
-      window.navigator.standalone === true;
-    var forceSplash =
+    // Activate zero-flash PWA launch splash screen on initial app load
+    // (SPA navigation never reloads the document, so this runs once per app launch)
+    var disableSplash =
       typeof window.location.search === 'string' &&
-      /(?:^\?|&)splash=1(?:&|$)/.test(window.location.search);
-    var splashAlreadyShown = false;
-    try {
-      splashAlreadyShown = window.sessionStorage.getItem('bf-pwa-splash-shown') === '1';
-    } catch (e) {}
+      /(?:^\?|&)splash=0(?:&|$)/.test(window.location.search);
 
-    if (forceSplash || (isStandalone && !splashAlreadyShown)) {
+    if (!disableSplash) {
       root.classList.add('bf-pwa-splash-active');
       var splashThemeMeta = document.querySelector('meta[name="theme-color"]');
       if (splashThemeMeta) splashThemeMeta.setAttribute('content', '#020E30');
