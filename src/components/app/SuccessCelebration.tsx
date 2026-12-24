@@ -43,7 +43,7 @@ export const AnimatedSuccessCheckmark: React.FC<AnimatedSuccessCheckmarkProps> =
 
   return (
     <div
-      className={`relative inline-flex items-center justify-center mx-auto select-none ${dims.container} ${className}`}
+      className={`relative flex items-center justify-center mx-auto select-none ${dims.container} ${className}`}
       aria-hidden="true"
     >
       {/* Expanding celebratory ripple halo */}
